@@ -32,6 +32,10 @@ import { GOAL_STATUS } from '../types/goals'
 import type { GoalProgress } from '../types/goals'
 import { useQuickSearch } from '../components/search/QuickSearch'
 import { CoverImage } from '../components/shared/CoverFallback'
+import ReadyToRead, {
+  hasReadyContent,
+  useSerialsReady,
+} from '../components/serials/ReadyToRead'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -777,6 +781,7 @@ export default function Home() {
     [readingBooks]
   )
   const [showPaused, setShowPaused] = useState(false)
+  const ready = useSerialsReady()
   const streak = overview?.current_streak_days ?? 0
   const thisWeekSeconds = weekTimeData?.reduce((a, b) => a + b.value, 0) ?? 0
   const thisWeekPages = weekPagesData?.reduce((a, b) => a + b.value, 0) ?? 0
@@ -954,6 +959,26 @@ export default function Home() {
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {/* Serials whose last volume is read, with chapters waiting */}
+        {hasReadyContent(ready) && (
+          <section className="col-span-12">
+            <SectionTitle
+              index={next()}
+              action={
+                <Link
+                  to="/serials"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-primary-400 hover:text-white"
+                >
+                  Serials <ArrowRight size={13} />
+                </Link>
+              }
+            >
+              Ready to Read
+            </SectionTitle>
+            <ReadyToRead state={ready} />
           </section>
         )}
 
