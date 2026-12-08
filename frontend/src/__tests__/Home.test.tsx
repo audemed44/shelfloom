@@ -23,9 +23,30 @@ const MOCK_BOOKS_RESPONSE = {
       created_at: '',
       updated_at: '',
       reading_progress: 42,
+      last_read: new Date(Date.now() - 86400_000).toISOString(),
+    },
+    {
+      id: 'book-old',
+      title: 'Abandoned Tome',
+      author: 'Someone Else',
+      format: 'epub',
+      page_count: 300,
+      shelf_id: 1,
+      shelf_name: 'Library',
+      file_path: 'abandoned.epub',
+      shelfloom_id: null,
+      publisher: null,
+      language: null,
+      isbn: null,
+      date_published: null,
+      description: null,
+      created_at: '',
+      updated_at: '',
+      reading_progress: 3,
+      last_read: '2026-01-02T10:00:00',
     },
   ],
-  total: 1,
+  total: 2,
   page: 1,
   per_page: 5,
   pages: 1,
@@ -200,6 +221,16 @@ describe('Home', () => {
       expect(screen.getAllByText('Brandon Sanderson').length).toBeGreaterThan(0)
       expect(screen.getByText('42%')).toBeInTheDocument()
     })
+  })
+
+  it('tucks books not opened for months under paused', async () => {
+    await renderHome()
+    expect(screen.getAllByTestId('currently-reading-card')).toHaveLength(1)
+    expect(screen.queryByText('Abandoned Tome')).not.toBeInTheDocument()
+    const toggle = screen.getByTestId('paused-toggle')
+    expect(toggle).toHaveTextContent('1 paused')
+    fireEvent.click(toggle)
+    expect(screen.getByText('Abandoned Tome')).toBeInTheDocument()
   })
 
   it('continues an EPUB straight into the web reader', async () => {

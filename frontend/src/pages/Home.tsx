@@ -181,6 +181,16 @@ function ScrollRow({ children }: { children: React.ReactNode }) {
   )
 }
 
+// Books not opened for this long are tucked away as paused, so Currently
+// Reading shows what's actually being read.
+const PAUSED_AFTER_DAYS = 60
+
+function isPaused(lastRead: string | null | undefined): boolean {
+  if (!lastRead) return true
+  const t = new Date(lastRead).getTime()
+  return Date.now() - t > PAUSED_AFTER_DAYS * 24 * 60 * 60 * 1000
+}
+
 const ROW_ITEM_CLASS =
   'w-[42%] snap-start sm:w-[calc(33.333%-11px)] md:w-[calc(25%-12px)] lg:w-[calc(20%-13px)] xl:w-[calc(16.667%-14px)] flex-shrink-0'
 
@@ -757,7 +767,16 @@ export default function Home() {
     return () => window.clearInterval(intervalId)
   }, [pendingBatchStatus?.state, refreshSerialDashboard])
 
-  const currentlyReading = booksData?.items ?? []
+  const readingBooks = useMemo(() => booksData?.items ?? [], [booksData])
+  const currentlyReading = useMemo(
+    () => readingBooks.filter((b) => !isPaused(b.last_read)),
+    [readingBooks]
+  )
+  const pausedBooks = useMemo(
+    () => readingBooks.filter((b) => isPaused(b.last_read)),
+    [readingBooks]
+  )
+  const [showPaused, setShowPaused] = useState(false)
   const streak = overview?.current_streak_days ?? 0
   const thisWeekSeconds = weekTimeData?.reduce((a, b) => a + b.value, 0) ?? 0
   const thisWeekPages = weekPagesData?.reduce((a, b) => a + b.value, 0) ?? 0
@@ -777,7 +796,7 @@ export default function Home() {
   const { open: openSearch } = useQuickSearch()
   const iconButton =
     'grid size-8 place-items-center border border-white/20 text-white/70 transition-colors hover:border-primary hover:bg-primary hover:text-white disabled:opacity-50'
-  const heroBook = currentlyReading[0]
+  const heroBook = currentlyReading[0] ?? readingBooks[0]
   let section = 0
   const next = () => ++section
 
@@ -882,7 +901,7 @@ export default function Home() {
         )}
 
         {/* Currently Reading */}
-        {currentlyReading.length > 0 && (
+        {readingBooks.length > 0 && (
           <section className="col-span-12">
             <SectionTitle
               index={next()}
@@ -894,13 +913,47 @@ export default function Home() {
             >
               Currently Reading
             </SectionTitle>
-            <ScrollRow>
-              {currentlyReading.map((book) => (
-                <div key={book.id} className={ROW_ITEM_CLASS}>
-                  <CurrentlyReadingCard book={book} />
-                </div>
-              ))}
-            </ScrollRow>
+            {currentlyReading.length > 0 && (
+              <ScrollRow>
+                {currentlyReading.map((book) => (
+                  <div key={book.id} className={ROW_ITEM_CLASS}>
+                    <CurrentlyReadingCard book={book} />
+                  </div>
+                ))}
+              </ScrollRow>
+            )}
+            {pausedBooks.length > 0 && (
+              <div className={currentlyReading.length > 0 ? 'mt-6' : ''}>
+                <button
+                  type="button"
+                  onClick={() => setShowPaused((v) => !v)}
+                  aria-expanded={showPaused}
+                  className="flex w-full items-center gap-3 border-t border-white/[0.1] pt-3 text-left text-xs font-semibold text-white/50 hover:text-white"
+                  data-testid="paused-toggle"
+                >
+                  <span className="tabular-nums">
+                    {pausedBooks.length} paused
+                  </span>
+                  <span className="font-normal text-white/35">
+                    not opened in {PAUSED_AFTER_DAYS} days
+                  </span>
+                  <span className="ml-auto text-primary-400">
+                    {showPaused ? 'Hide' : 'Show'}
+                  </span>
+                </button>
+                {showPaused && (
+                  <div className="mt-4 opacity-70">
+                    <ScrollRow>
+                      {pausedBooks.map((book) => (
+                        <div key={book.id} className={ROW_ITEM_CLASS}>
+                          <CurrentlyReadingCard book={book} />
+                        </div>
+                      ))}
+                    </ScrollRow>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         )}
 
