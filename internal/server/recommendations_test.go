@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -417,4 +418,42 @@ func TestRecommendationPrompt(t *testing.T) {
 		t.Errorf("discover prompt: %+v", out)
 	}
 	expect(t, "bad kind", s.do("GET", "/api/recommendations/prompt?kind=films", nil, nil), 400)
+}
+
+// Read next picks are weeks old by the time they're looked at: books
+// finished or given up on since the run drop out of the list.
+func TestReadNextHidesFinishedBooks(t *testing.T) {
+	ts := newTestServer(t)
+	ctx := context.Background()
+	db := ts.app.DB
+	var shelf Shelf
+	expect(t, "create shelf", ts.do("POST", "/api/shelves", map[string]any{"name": "Books", "path": ts.shelf}, &shelf), 201)
+	for _, id := range []string{"done", "dropped", "fresh"} {
+		if _, err := db.ExecContext(ctx, "INSERT INTO books (id, title, format, file_path, shelf_id) VALUES (?, ?, 'epub', ?, ?)", id, id, id+".epub", shelf.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec("INSERT INTO reading_progress (book_id, device, progress) VALUES ('done', 'sdr', 99.8)")
+	mustExec("UPDATE books SET reading_state = 'dnf' WHERE id = 'dropped'")
+	mustExec("INSERT INTO recommendation_runs (id, kind, status, model, web_search, started_at) VALUES (1, 'read_next', 'done', 'm', 0, '2026-10-01 00:00:00.000000')")
+	for i, id := range []string{"done", "dropped", "fresh"} {
+		mustExec("INSERT INTO recommendations (run_id, position, book_id, title, format, reason) VALUES (1, ?, ?, ?, 'book', 'why')", i, id, id)
+	}
+	var out struct {
+		ReadNext struct {
+			Items []struct {
+				Title string `json:"title"`
+			} `json:"items"`
+		} `json:"read_next"`
+	}
+	expect(t, "recommendations", ts.do("GET", "/api/recommendations", nil, &out), 200)
+	if len(out.ReadNext.Items) != 1 || out.ReadNext.Items[0].Title != "fresh" {
+		t.Fatalf("read next %+v, want only fresh", out.ReadNext.Items)
+	}
 }
