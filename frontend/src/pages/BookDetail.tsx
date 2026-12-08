@@ -32,6 +32,7 @@ import type { SeriesBook } from '../types/api'
 import { getBookCoverUrl } from '../utils/bookCover'
 import StarRating from '../components/shared/StarRating'
 import { CoverImage } from '../components/shared/CoverFallback'
+import { isFinished, isInProgress } from '../utils/progress'
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 
@@ -781,8 +782,8 @@ export default function BookDetailPage() {
                   data-testid="read-btn"
                 >
                   <BookOpen size={14} />
-                  {percent != null && percent > 0 && percent < 100
-                    ? `Continue · ${Math.round(percent)}%`
+                  {isInProgress(percent)
+                    ? `Continue · ${Math.round(percent ?? 0)}%`
                     : 'Read'}
                 </Link>
               )}
@@ -1035,7 +1036,7 @@ export default function BookDetailPage() {
                       </span>
                     ) : (
                       <span className="text-sm text-white/60">
-                        {percent != null && percent >= 100
+                        {isFinished(percent)
                           ? 'Completed'
                           : percent != null && percent > 0
                             ? 'In progress'

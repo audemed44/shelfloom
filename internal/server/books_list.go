@@ -183,9 +183,11 @@ func listBooks(ctx context.Context, q querier, f bookFilter) ([]*Book, int64, in
 		progress := "(SELECT max(reading_progress.progress) FROM reading_progress WHERE reading_progress.book_id = books.id)"
 		switch *f.Status {
 		case "completed":
-			where = append(where, progress+" >= 100")
+			where = append(where, progress+" >= ?")
+			args = append(args, finishedProgress)
 		case "reading":
-			where = append(where, progress+" > 0", progress+" < 100")
+			where = append(where, progress+" > 0", progress+" < ?")
+			args = append(args, finishedProgress)
 		case "unread":
 			where = append(where, "("+progress+" IS NULL OR "+progress+" = 0)")
 		}

@@ -6,6 +6,7 @@ import type { Book } from '../../types'
 import { getBookCoverUrl } from '../../utils/bookCover'
 import StarRating from '../shared/StarRating'
 import { CoverImage } from '../shared/CoverFallback'
+import { isFinished, isInProgress } from '../../utils/progress'
 
 function fmtFormat(format: string | null | undefined): string {
   if (!format) return ''
@@ -36,9 +37,8 @@ export default function BookCard({
   const coverSrc = getBookCoverUrl(book.id, book.cover_path)
   const progress = book.reading_progress
   const isDnf = book.status === 'dnf'
-  const isComplete = !isDnf && progress != null && progress >= 100
-  const isInProgress =
-    !isDnf && progress != null && progress > 0 && progress < 100
+  const isComplete = !isDnf && isFinished(progress)
+  const inProgress = !isDnf && isInProgress(progress)
   const genres = book.genres ?? []
   const [rating, setRating] = useState<number | null>(book.rating)
   const [savingRating, setSavingRating] = useState(false)
@@ -156,7 +156,7 @@ export default function BookCard({
       )}
 
       {/* Reading progress bar */}
-      {isInProgress && (
+      {inProgress && (
         <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60">
           <div
             className="h-full bg-primary transition-all"

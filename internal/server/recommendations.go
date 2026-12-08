@@ -129,7 +129,7 @@ type recBook struct {
 }
 
 func (b *recBook) started() bool  { return b.Progress > 0 || b.Hours > 0 }
-func (b *recBook) finished() bool { return b.Progress >= 100 }
+func (b *recBook) finished() bool { return b.Progress >= finishedProgress }
 
 type recSerial struct {
 	ID       int64

@@ -48,11 +48,16 @@ type reviewFields struct {
 	ReviewUpdatedAt store.Time `json:"review_updated_at"`
 }
 
+// finishedProgress is the progress at which a book counts as finished.
+// KOReader often stops at 99.x% on a book's last page, so 100 would leave
+// finished books in "reading".
+const finishedProgress = 99.0
+
 func computeStatus(progress *float64, readingState *string) string {
 	if readingState != nil && *readingState == "dnf" {
 		return "dnf"
 	}
-	if progress != nil && *progress >= 100 {
+	if progress != nil && *progress >= finishedProgress {
 		return "completed"
 	}
 	if progress != nil && *progress > 0 {
