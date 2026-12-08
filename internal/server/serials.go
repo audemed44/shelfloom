@@ -297,8 +297,10 @@ func (s *Server) detectAdapterHandler(w http.ResponseWriter, r *http.Request) er
 	return ok(w, map[string]any{"adapter": name})
 }
 
+// listSerialsHandler lists serials with the latest chapter first, so the
+// ones still updating come before finished and paused ones.
 func (s *Server) listSerialsHandler(w http.ResponseWriter, r *http.Request) error {
-	list, err := querySerials(r.Context(), s.DB, "SELECT "+serialColumns+" FROM web_serials ORDER BY created_at DESC")
+	list, err := querySerials(r.Context(), s.DB, "SELECT "+serialColumns+" FROM web_serials ORDER BY (SELECT max(serial_chapters.publish_date) FROM serial_chapters WHERE serial_chapters.serial_id = web_serials.id AND serial_chapters.is_stubbed = 0) DESC NULLS LAST, created_at DESC")
 	if err != nil {
 		return err
 	}
