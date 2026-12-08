@@ -497,9 +497,11 @@ func (s *Server) checkSerial(ctx context.Context, sr *Serial) int64 {
 	return newCount
 }
 
-// checkAllSerials checks every ongoing serial for new chapters.
+// checkAllSerials checks every ongoing serial for new chapters. Serials whose
+// last check failed are checked too, so one bad check (a site down, a bot
+// wall) doesn't stop them updating until someone refreshes them by hand.
 func (s *Server) checkAllSerials(ctx context.Context) (int, int64, error) {
-	serials, err := querySerials(ctx, s.DB, "SELECT "+serialColumns+" FROM web_serials WHERE status = 'ongoing'")
+	serials, err := querySerials(ctx, s.DB, "SELECT "+serialColumns+" FROM web_serials WHERE status IN ('ongoing', 'error')")
 	if err != nil {
 		return 0, 0, err
 	}
