@@ -931,7 +931,8 @@ func (s *Server) recList(ctx context.Context, kind string, verdicts map[string]s
 			b.cover_path,
 			(SELECT s.name FROM book_series bs JOIN series s ON s.id = bs.series_id WHERE bs.book_id = b.id ORDER BY bs.series_id LIMIT 1),
 			(SELECT bs.sequence FROM book_series bs WHERE bs.book_id = b.id ORDER BY bs.series_id LIMIT 1),
-			(SELECT max(p.progress) FROM reading_progress p WHERE p.book_id = b.id)
+			(SELECT max(p.progress) FROM reading_progress p WHERE p.book_id = b.id),
+			b.reading_state
 		FROM recommendations r
 		LEFT JOIN books b ON b.id = r.book_id
 		WHERE r.run_id = (SELECT max(id) FROM recommendation_runs WHERE kind = ? AND status = 'done')
@@ -946,9 +947,15 @@ func (s *Server) recList(ctx context.Context, kind string, verdicts map[string]s
 		var coverPath *string
 		var seriesName *string
 		var seq, progress *float64
+		var readingState *string
 		if err := rows.Scan(&it.ID, &bookID, &it.Title, &it.Author, &it.Format, &it.Site, &it.Reason, &it.SourceURL,
-			&coverPath, &seriesName, &seq, &progress); err != nil {
+			&coverPath, &seriesName, &seq, &progress, &readingState); err != nil {
 			return out, err
+		}
+		// Picks can be weeks old: drop the books finished or given up on
+		// since the run, rather than suggesting them again.
+		if st := computeStatus(progress, readingState); bookID != nil && (st == "completed" || st == "dnf") {
+			continue
 		}
 		if bookID != nil {
 			it.Book = &recBookOut{ID: *bookID, CoverPath: coverPath, SeriesName: seriesName, Sequence: seq, Progress: progress}
