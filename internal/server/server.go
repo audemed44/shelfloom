@@ -43,10 +43,11 @@ type Server struct {
 
 	mux *http.ServeMux
 
-	scan    scanState
-	fetches fetchJobs
-	zl      zlibState
-	recs    recState
+	scan     scanState
+	fetches  fetchJobs
+	nextVols nextVolumeBuilds
+	zl       zlibState
+	recs     recState
 
 	// libraryNudge asks librarySyncLoop to organize books and write their
 	// metadata into EPUBs after an edit.

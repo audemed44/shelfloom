@@ -18,4 +18,7 @@ export type {
   ApiError,
   SeriesWithCount,
   SerialDashboardEntry,
+  SerialReadyEntry,
+  NextVolumeBuild,
+  SerialsReadyResponse,
 } from './api'

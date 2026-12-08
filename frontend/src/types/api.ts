@@ -399,6 +399,52 @@ export interface SerialDashboardEntry {
   fetch_state: string
 }
 
+// A serial whose last volume has been read, with new chapters past it.
+export interface SerialReadyEntry {
+  serial_id: number
+  title: string | null
+  author: string | null
+  cover_path: string | null
+  status: string
+  last_volume: {
+    id: number
+    volume_number: number
+    name: string | null
+    book_id: string
+    chapter_end: number
+    progress: number | null
+    last_read_at: string | null
+  }
+  finished: boolean
+  waiting_chapters: number
+  fetched_chapters: number
+  waiting_words: number
+  estimated_minutes: number
+  next_start: number
+  next_end: number
+  latest_chapter_date: string | null
+  planned_volume_id: number | null
+}
+
+export interface NextVolumeBuild {
+  serial_id: number
+  title: string | null
+  cover_path: string | null
+  state: 'running' | 'done' | 'error'
+  error: string | null
+  volume_id: number | null
+  volume_number: number | null
+  book_id: string | null
+  chapter_start: number
+  chapter_end: number
+}
+
+export interface SerialsReadyResponse {
+  items: SerialReadyEntry[]
+  builds: NextVolumeBuild[]
+  words_per_minute: number
+}
+
 export interface SerialChapter {
   id: number
   serial_id: number

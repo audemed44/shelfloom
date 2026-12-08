@@ -109,6 +109,38 @@ const MOCK_SERIALS_DASHBOARD = [
   },
 ]
 
+const MOCK_READY = {
+  items: [
+    {
+      serial_id: 7,
+      title: 'The Wandering Inn',
+      author: 'pirateaba',
+      cover_path: null,
+      status: 'ongoing',
+      last_volume: {
+        id: 3,
+        volume_number: 2,
+        name: null,
+        book_id: 'vol-2',
+        chapter_end: 54,
+        progress: 100,
+        last_read_at: '2026-11-11T21:39:23',
+      },
+      finished: true,
+      waiting_chapters: 17,
+      fetched_chapters: 17,
+      waiting_words: 49451,
+      estimated_minutes: 54,
+      next_start: 55,
+      next_end: 71,
+      latest_chapter_date: '2026-11-30T00:00:00',
+      planned_volume_id: null,
+    },
+  ],
+  builds: [],
+  words_per_minute: 930,
+}
+
 const MOCK_BATCH_STATUS = {
   state: 'idle',
   total_serials: 0,
@@ -149,6 +181,9 @@ function mockFetch(url: string, init?: RequestInit): Promise<Response> {
   else if (url.includes('/api/serials/fetch-pending-status'))
     data = MOCK_BATCH_STATUS
   else if (url.includes('/api/serials/dashboard')) data = MOCK_SERIALS_DASHBOARD
+  else if (url.includes('/api/serials/ready')) data = MOCK_READY
+  else if (url.includes('/volumes/next') && method === 'POST')
+    data = { serial_id: 7, state: 'running' }
   else if (url.includes('/api/serials/fetch-pending') && method === 'POST')
     data = { ...MOCK_BATCH_STATUS, state: 'running', total_serials: 1 }
   else if (url.includes('/chapters/fetch-pending') && method === 'POST')
@@ -231,6 +266,22 @@ describe('Home', () => {
     expect(toggle).toHaveTextContent('1 paused')
     fireEvent.click(toggle)
     expect(screen.getByText('Abandoned Tome')).toBeInTheDocument()
+  })
+
+  it('lists serials ready to read and makes the next volume', async () => {
+    await renderHome()
+    const row = await screen.findByTestId('ready-row')
+    expect(row).toHaveTextContent('Finished Volume 2')
+    expect(row).toHaveTextContent('17 new chapters')
+    expect(row).toHaveTextContent('~54m')
+    expect(row).toHaveTextContent('Ch. 55–71')
+    fireEvent.click(screen.getByRole('button', { name: /make volume 3/i }))
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/api/serials/7/volumes/next'),
+        expect.objectContaining({ method: 'POST' })
+      )
+    )
   })
 
   it('continues an EPUB straight into the web reader', async () => {

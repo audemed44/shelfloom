@@ -3,6 +3,10 @@ import { PlusCircle } from 'lucide-react'
 import { useApi } from '../hooks/useApi'
 import SerialCard from '../components/serials/SerialCard'
 import AddSerialModal from '../components/serials/AddSerialModal'
+import ReadyToRead, {
+  hasReadyContent,
+  useSerialsReady,
+} from '../components/serials/ReadyToRead'
 import type { WebSerial } from '../types/api'
 
 type StatusFilter = 'all' | 'ongoing' | 'completed' | 'paused' | 'error'
@@ -19,6 +23,7 @@ export default function Serials() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [showAdd, setShowAdd] = useState(false)
+  const ready = useSerialsReady()
 
   const { data: serials, loading } = useApi<WebSerial[]>(
     `/api/serials?_k=${refreshKey}`
@@ -53,6 +58,20 @@ export default function Serials() {
           </button>
         </div>
       </header>
+
+      {hasReadyContent(ready) && (
+        <section className="mb-10" data-testid="serials-ready">
+          <div className="rule mb-4 flex items-baseline gap-3">
+            <h2 className="whitespace-nowrap text-xl font-bold tracking-tight text-white sm:text-2xl">
+              Ready to Read
+            </h2>
+            <p className="hidden text-xs text-white/40 normal-case sm:block">
+              Last volume finished, new chapters out
+            </p>
+          </div>
+          <ReadyToRead state={ready} />
+        </section>
+      )}
 
       {/* Status filter tabs */}
       <div
