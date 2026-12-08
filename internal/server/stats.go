@@ -137,7 +137,7 @@ func booksCompleted(ctx context.Context, q querier, from, to store.Time) ([]comp
 	query := "SELECT books.id, books.title, books.author, books.cover_path, reading_progress.updated_at, max(reading_sessions.start_time) AS last_session " +
 		"FROM books JOIN reading_progress ON reading_progress.book_id = books.id " +
 		"LEFT OUTER JOIN reading_sessions ON reading_sessions.book_id = books.id AND reading_sessions.dismissed = 0 " +
-		"WHERE reading_progress.progress >= 99.0 AND (books.reading_state IS NULL OR books.reading_state != 'dnf') " +
+		"WHERE reading_progress.progress >= " + fmt.Sprint(finishedProgress) + " AND (books.reading_state IS NULL OR books.reading_state != 'dnf') " +
 		"GROUP BY books.id, reading_progress.book_id"
 	var having []string
 	var args []any

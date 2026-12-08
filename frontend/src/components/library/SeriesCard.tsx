@@ -2,6 +2,7 @@ import { Check, ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Book } from '../../types'
 import { getBookCoverUrl } from '../../utils/bookCover'
+import { isFinished } from '../../utils/progress'
 
 interface SeriesCardProps {
   seriesId: number
@@ -37,10 +38,7 @@ export default function SeriesCard({
 
   const count = totalBookCount ?? books.length
   const readCount = books.filter(
-    (b) =>
-      b.status !== 'dnf' &&
-      b.reading_progress != null &&
-      b.reading_progress >= 100
+    (b) => b.status !== 'dnf' && isFinished(b.reading_progress)
   ).length
 
   // Sequence range

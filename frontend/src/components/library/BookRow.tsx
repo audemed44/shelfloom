@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { Book } from '../../types'
 import { getBookCoverUrl } from '../../utils/bookCover'
 import StarRating from '../shared/StarRating'
+import { isFinished } from '../../utils/progress'
 
 function fmtFormat(format: string | null | undefined): string {
   if (!format) return ''
@@ -170,7 +171,7 @@ export default function BookRow({
             <AlertTriangle size={10} />
             DNF
           </span>
-        ) : book.reading_progress != null && book.reading_progress >= 100 ? (
+        ) : isFinished(book.reading_progress) ? (
           <Check
             size={14}
             className="text-primary"
