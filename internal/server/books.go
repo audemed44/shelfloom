@@ -168,6 +168,28 @@ func maxProgress(ctx context.Context, q querier, ids []string) (map[string]*floa
 	return out, rows.Err()
 }
 
+// lastReadTimes is the start of the latest reading session per book.
+func lastReadTimes(ctx context.Context, q querier, ids []string) (map[string]store.Time, error) {
+	out := map[string]store.Time{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := q.QueryContext(ctx, "SELECT reading_sessions.book_id, max(reading_sessions.start_time) FROM reading_sessions WHERE reading_sessions.dismissed = 0 AND reading_sessions.book_id IN ("+placeholders(len(ids))+") GROUP BY reading_sessions.book_id", anySlice(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var t store.Time
+		if err := rows.Scan(&id, &t); err != nil {
+			return nil, err
+		}
+		out[id] = t
+	}
+	return out, rows.Err()
+}
+
 // bookListItems builds the list responses for a page of books, as the books
 // and lenses routers do.
 func bookListItems(ctx context.Context, q querier, books []*Book) ([]bookResponse, error) {
@@ -180,6 +202,10 @@ func bookListItems(ctx context.Context, q querier, books []*Book) ([]bookRespons
 		ids[i] = b.ID
 	}
 	progress, err := maxProgress(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	lastRead, err := lastReadTimes(ctx, q, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +233,7 @@ func bookListItems(ctx context.Context, q querier, books []*Book) ([]bookRespons
 	}
 	for _, b := range books {
 		items = append(items, newBookResponse(b, bookExtras{
-			progress: progress[b.ID], series: series[b.ID], tags: tags[b.ID], genres: genres[b.ID],
+			progress: progress[b.ID], lastRead: lastRead[b.ID], series: series[b.ID], tags: tags[b.ID], genres: genres[b.ID],
 		}))
 	}
 	return items, nil
