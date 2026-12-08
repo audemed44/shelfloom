@@ -555,13 +555,15 @@ func (s *Server) byGroupHandler(kind string) handlerFunc {
 	}
 }
 
+// recentSessionsHandler lists the latest sessions, leaving out those under a
+// minute (a book opened and closed again), which would show as "0m".
 func (s *Server) recentSessionsHandler(w http.ResponseWriter, r *http.Request) error {
 	q := newQuery(r)
 	limit := q.IntRange("limit", 10, 1, 50)
 	if err := q.err(); err != nil {
 		return err
 	}
-	rows, err := s.DB.QueryContext(r.Context(), "SELECT books.id, books.title, books.author, reading_sessions.duration, reading_sessions.pages_read, reading_sessions.start_time FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration > 0 ORDER BY reading_sessions.start_time DESC LIMIT ?", limit)
+	rows, err := s.DB.QueryContext(r.Context(), "SELECT books.id, books.title, books.author, reading_sessions.duration, reading_sessions.pages_read, reading_sessions.start_time FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration >= 60 ORDER BY reading_sessions.start_time DESC LIMIT ?", limit)
 	if err != nil {
 		return err
 	}
