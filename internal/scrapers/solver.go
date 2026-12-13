@@ -50,6 +50,12 @@ func isBotWall(status int, header http.Header, body []byte) bool {
 // open while pages are being fetched (a session holds the clearance cookies,
 // so only its first page waits for the checks) and closes it when idle, since
 // an open session costs about a gigabyte of RAM.
+//
+// Sessions are never left behind: one whose request failed is destroyed
+// before the next is opened, and sessions from earlier runs (or ones opened
+// after Shelfloom gave up waiting) are swept away first. A leaked browser
+// keeps its memory, and a few of them leave FlareSolverr unable to start
+// Chrome at all.
 type FlareSolverr struct {
 	URL         string
 	Client      *http.Client
@@ -57,11 +63,17 @@ type FlareSolverr struct {
 	// WallTTL is how long a host is fetched through the solver before a
 	// direct request is tried again.
 	WallTTL time.Duration
+	// Backoff is how long FlareSolverr is left alone after it failed to
+	// open a session, so a batch of serials fails fast instead of piling
+	// browser launches onto a struggling server.
+	Backoff time.Duration
 
-	mu      sync.Mutex // one request at a time; guards the fields below
-	session string
-	idle    *time.Timer
-	walled  map[string]time.Time
+	mu        sync.Mutex // one request at a time; guards the fields below
+	session   string
+	idle      *time.Timer
+	walled    map[string]time.Time
+	downUntil time.Time
+	downErr   error
 }
 
 // NewFlareSolverr returns a solver for the FlareSolverr at url
@@ -72,6 +84,7 @@ func NewFlareSolverr(url string) *FlareSolverr {
 		Client:      &http.Client{Timeout: 150 * time.Second},
 		IdleTimeout: 2 * time.Minute,
 		WallTTL:     6 * time.Hour,
+		Backoff:     5 * time.Minute,
 		walled:      map[string]time.Time{},
 	}
 }
@@ -84,8 +97,9 @@ func (f *FlareSolverr) isWalled(host string) bool {
 }
 
 type solverResponse struct {
-	Status   string `json:"status"`
-	Message  string `json:"message"`
+	Status   string   `json:"status"`
+	Message  string   `json:"message"`
+	Sessions []string `json:"sessions"`
 	Solution struct {
 		URL      string `json:"url"`
 		Status   int    `json:"status"`
@@ -128,11 +142,52 @@ func (f *FlareSolverr) closeSession() {
 	f.session = ""
 }
 
+// sessionPrefix names the sessions Shelfloom opens.
+const sessionPrefix = "shelfloom-"
+
+// sweep destroys every Shelfloom session FlareSolverr still holds. Shelfloom
+// uses one session at a time, so when none is open any that exist are
+// leftovers. Call with f.mu held.
+func (f *FlareSolverr) sweep(ctx context.Context) {
+	out, err := f.call(ctx, map[string]any{"cmd": "sessions.list"})
+	if err != nil {
+		slog.Warn("could not list FlareSolverr sessions", "err", err)
+		return
+	}
+	for _, s := range out.Sessions {
+		if !strings.HasPrefix(s, sessionPrefix) || s == f.session {
+			continue
+		}
+		slog.Info("closing a leftover FlareSolverr session", "session", s)
+		if _, err := f.call(ctx, map[string]any{"cmd": "sessions.destroy", "session": s}); err != nil {
+			slog.Warn("could not close the FlareSolverr session", "err", err)
+		}
+	}
+}
+
+// openSession sweeps leftovers and opens a new session. Call with f.mu held.
+func (f *FlareSolverr) openSession(ctx context.Context) error {
+	f.sweep(ctx)
+	name := sessionPrefix + strconv.FormatInt(time.Now().UnixNano(), 36)
+	if _, err := f.call(ctx, map[string]any{"cmd": "sessions.create", "session": name}); err != nil {
+		if ctx.Err() == nil {
+			f.downUntil = time.Now().Add(f.Backoff)
+			f.downErr = err
+		}
+		return err
+	}
+	f.session = name
+	return nil
+}
+
 // get fetches url through FlareSolverr and marks its host as walled.
 func (f *FlareSolverr) get(ctx context.Context, url string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.walled[bareHost(url)] = time.Now()
+	if time.Now().Before(f.downUntil) {
+		return nil, fmt.Errorf("%w (not retried until %s)", f.downErr, f.downUntil.Format("15:04"))
+	}
 	if f.idle != nil {
 		f.idle.Stop()
 	}
@@ -146,11 +201,9 @@ func (f *FlareSolverr) get(ctx context.Context, url string) ([]byte, error) {
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
 		if f.session == "" {
-			name := "shelfloom-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-			if _, err := f.call(ctx, map[string]any{"cmd": "sessions.create", "session": name}); err != nil {
+			if err := f.openSession(ctx); err != nil {
 				return nil, err
 			}
-			f.session = name
 		}
 		// The first answer can still be a check page (Anubis needs its
 		// script to finish); ask again, letting the browser wait it out.
@@ -160,9 +213,11 @@ func (f *FlareSolverr) get(ctx context.Context, url string) ([]byte, error) {
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
 				}
-				// The session may be gone (FlareSolverr restarted): open a new one.
+				// The request timed out or the session is gone (FlareSolverr
+				// restarted): close it, so its browser doesn't linger, and
+				// open a new one.
 				lastErr = err
-				f.session = ""
+				f.closeSession()
 				break
 			}
 			page := []byte(out.Solution.Response)

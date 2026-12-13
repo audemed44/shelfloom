@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -45,11 +46,16 @@ func TestBotWallWithoutSolver(t *testing.T) {
 }
 
 // fakeSolver is a FlareSolverr that answers each request.get with the next
-// page (repeating the last) and records the commands it got.
+// page (repeating the last), keeps track of open sessions and records the
+// commands it got. failGets request.gets time out; failCreate makes opening
+// a session fail.
 type fakeSolver struct {
-	pages []string
-	gets  int
-	cmds  []map[string]any
+	pages      []string
+	gets       int
+	cmds       []map[string]any
+	sessions   map[string]bool
+	failGets   int
+	failCreate bool
 }
 
 func (f *fakeSolver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +63,36 @@ func (f *fakeSolver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewDecoder(r.Body).Decode(&req)
 	f.cmds = append(f.cmds, req)
 	resp := map[string]any{"status": "ok", "message": ""}
-	if req["cmd"] == "request.get" {
+	fail := func(msg string) {
+		w.WriteHeader(http.StatusInternalServerError)
+		resp["status"], resp["message"] = "error", msg
+	}
+	session, _ := req["session"].(string)
+	switch req["cmd"] {
+	case "sessions.create":
+		if f.failCreate {
+			fail("Error: session not created: cannot connect to chrome")
+			break
+		}
+		f.sessions[session] = true
+	case "sessions.destroy":
+		delete(f.sessions, session)
+	case "sessions.list":
+		list := []string{}
+		for s := range f.sessions {
+			list = append(list, s)
+		}
+		resp["sessions"] = list
+	case "request.get":
+		if !f.sessions[session] {
+			fail("Error: This session does not exist.")
+			break
+		}
+		if f.failGets > 0 {
+			f.failGets--
+			fail("Error: Error solving the challenge. Timeout after 90.0 seconds.")
+			break
+		}
 		page := f.pages[min(f.gets, len(f.pages)-1)]
 		f.gets++
 		resp["solution"] = map[string]any{"url": req["url"], "status": 200, "response": page}
@@ -65,9 +100,18 @@ func (f *fakeSolver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resp)
 }
 
+// commands lists the commands the solver got, in order.
+func (f *fakeSolver) commands() []string {
+	var out []string
+	for _, c := range f.cmds {
+		out = append(out, c["cmd"].(string))
+	}
+	return out
+}
+
 func withSolver(t *testing.T, pages ...string) *fakeSolver {
 	t.Helper()
-	fs := &fakeSolver{pages: pages}
+	fs := &fakeSolver{pages: pages, sessions: map[string]bool{}}
 	srv := httptest.NewServer(fs)
 	old := Solver
 	Solver = NewFlareSolverr(srv.URL)
@@ -94,7 +138,7 @@ func TestBotWallThroughSolver(t *testing.T) {
 	if len(chapters) == 0 {
 		t.Fatal("no chapters")
 	}
-	if fs.cmds[0]["cmd"] != "sessions.create" || fs.gets != 2 || fs.cmds[2]["waitInSeconds"] != float64(10) {
+	if fs.cmds[1]["cmd"] != "sessions.create" || fs.gets != 2 || fs.cmds[3]["waitInSeconds"] != float64(10) {
 		t.Fatalf("solver commands %v", fs.cmds)
 	}
 	// The host is now known to be walled: the next page skips the direct try.
@@ -113,6 +157,66 @@ func TestSolverGivesUp(t *testing.T) {
 	var wall *BotWallError
 	if !errors.As(err, &wall) || !strings.Contains(err.Error(), "FlareSolverr could not") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A request that times out closes its session (its browser would otherwise
+// stay open) before the page is tried again in a new one.
+func TestSolverClosesFailedSession(t *testing.T) {
+	serve(t, cfPage)
+	fs := withSolver(t, rrStoryHtml)
+	fs.failGets = 1
+	if _, err := (&RoyalRoad{}).FetchChapterList(ctx, "https://www.royalroad.com/fiction/1/x"); err != nil {
+		t.Fatal(err)
+	}
+	want := "sessions.list sessions.create request.get sessions.destroy sessions.list sessions.create request.get"
+	if got := strings.Join(fs.commands(), " "); got != want {
+		t.Fatalf("commands %s", got)
+	}
+	if len(fs.sessions) != 1 {
+		t.Fatalf("open sessions %v, want only the live one", fs.sessions)
+	}
+}
+
+// Sessions an earlier run left open are closed before a new one is opened;
+// other apps' sessions are left alone.
+func TestSolverSweepsLeftoverSessions(t *testing.T) {
+	serve(t, cfPage)
+	fs := withSolver(t, rrStoryHtml)
+	fs.sessions["shelfloom-old"] = true
+	fs.sessions["someone-else"] = true
+	if _, err := (&RoyalRoad{}).FetchChapterList(ctx, "https://www.royalroad.com/fiction/1/x"); err != nil {
+		t.Fatal(err)
+	}
+	if fs.sessions["shelfloom-old"] || !fs.sessions["someone-else"] || len(fs.sessions) != 2 {
+		t.Fatalf("open sessions %v", fs.sessions)
+	}
+}
+
+// When FlareSolverr can't open a session, it's left alone for a while: the
+// next pages fail at once without asking it again.
+func TestSolverBacksOffWhenDown(t *testing.T) {
+	serve(t, cfPage)
+	fs := withSolver(t, rrStoryHtml)
+	fs.failCreate = true
+	if _, err := (&RoyalRoad{}).FetchChapterList(ctx, "https://www.royalroad.com/fiction/1/x"); err == nil {
+		t.Fatal("no error")
+	}
+	n := len(fs.cmds)
+	_, err := (&RoyalRoad{}).FetchChapterList(ctx, "https://www.royalroad.com/fiction/1/x")
+	if err == nil || !strings.Contains(err.Error(), "cannot connect to chrome") || !strings.Contains(err.Error(), "not retried until") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(fs.cmds) != n {
+		t.Fatalf("solver asked again: %v", fs.commands()[n:])
+	}
+	// Once the back-off is over it's tried again.
+	fs.failCreate = false
+	Solver.mu.Lock()
+	Solver.downUntil = time.Time{}
+	Solver.mu.Unlock()
+	if _, err := (&RoyalRoad{}).FetchChapterList(ctx, "https://www.royalroad.com/fiction/1/x"); err != nil {
+		t.Fatal(err)
 	}
 }
 
