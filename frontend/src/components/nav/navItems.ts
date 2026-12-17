@@ -1,6 +1,7 @@
 import {
   Home,
   BookOpen,
+  BookImage,
   Scroll,
   Telescope,
   BookMarked,
@@ -21,6 +22,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', icon: Home, label: 'Home', end: true },
   { to: '/library', icon: BookOpen, label: 'Library' },
+  { to: '/comics', icon: BookImage, label: 'Comics' },
   { to: '/serials', icon: Scroll, label: 'Serials' },
   { to: '/lenses', icon: Telescope, label: 'Lenses' },
 ]

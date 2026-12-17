@@ -288,5 +288,6 @@ func changesLibrary(r *http.Request) bool {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return false
 	}
-	return strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/kosync/")
+	return strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/kosync/") &&
+		!strings.HasPrefix(r.URL.Path, "/api/comics")
 }

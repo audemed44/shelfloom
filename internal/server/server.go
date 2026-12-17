@@ -32,6 +32,9 @@ type Config struct {
 	OpenRouterKey   string
 	OpenRouterModel string
 	OpenRouterURL   string
+	// ComicsPath is the folder comics are read from and uploaded to; the
+	// Comics section is off while it doesn't exist.
+	ComicsPath string
 }
 
 // Server holds what the handlers need.
@@ -48,6 +51,7 @@ type Server struct {
 	nextVols nextVolumeBuilds
 	zl       zlibState
 	recs     recState
+	comics   comicState
 
 	// libraryNudge asks librarySyncLoop to organize books and write their
 	// metadata into EPUBs after an edit.

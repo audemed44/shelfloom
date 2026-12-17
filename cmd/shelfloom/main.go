@@ -73,6 +73,7 @@ func main() {
 			OpenRouterKey:       env("SHELFLOOM_OPENROUTER_API_KEY", os.Getenv("OPENROUTER_API_KEY")),
 			OpenRouterModel:     os.Getenv("SHELFLOOM_OPENROUTER_MODEL"),
 			OpenRouterURL:       os.Getenv("SHELFLOOM_OPENROUTER_BASE_URL"),
+			ComicsPath:          env("SHELFLOOM_COMICS_PATH", "/comics"),
 		},
 	}
 	if u := os.Getenv("SHELFLOOM_FLARESOLVERR_URL"); u != "" {

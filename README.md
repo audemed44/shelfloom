@@ -91,13 +91,14 @@ services:
     volumes:
       - ./.data:/data
       - ./.data/books:/books
+      - ./.data/comics:/comics
     restart: unless-stopped
 ```
 
 Then:
 
 ```bash
-mkdir -p .data/books .data/covers
+mkdir -p .data/books .data/covers .data/comics
 docker compose up -d
 ```
 
@@ -113,7 +114,7 @@ image: ghcr.io/audemed44/shelfloom:v1.0.0
 git clone https://github.com/audemed44/shelfloom.git
 cd shelfloom
 
-mkdir -p .data/books .data/covers
+mkdir -p .data/books .data/covers .data/comics
 
 # Start the container (builds the image locally)
 docker compose up -d --build
@@ -129,6 +130,7 @@ The default `docker-compose.example.yml` uses a `.data/` directory in the repo r
 | --------------- | -------------- | ------------------------- |
 | `./.data`       | `/data`        | Database and cover images |
 | `./.data/books` | `/books`       | Book files (your shelf)   |
+| `./.data/comics` | `/comics`     | Comics (CBZ and CBR files) |
 
 ### Link back to Foyer
 
@@ -187,6 +189,27 @@ Shelfloom runs a sync server for KOReader's built-in **Progress sync** plugin, a
 
 Books are matched by file, so this works however the files reach the device (Syncthing, USB, OPDS). Positions follow a book when its file changes, including when a web serial volume is rebuilt with chapters added. The web reader converts positions to KOReader's own format; `frontend/scripts/koreader-xpointer-check` checks that conversion against KOReader's engine.
 
+### Comics
+
+The **Comics** section reads comics, manga and webtoons in the browser, with its
+own series and reading progress (comics stay out of the book library, stats and
+KOReader). Mount a folder at `/comics` (or set `SHELFLOOM_COMICS_PATH`) and put
+`.cbz` and `.cbr` files in it, one folder per series; files at the top of the
+folder are grouped by the series in their `ComicInfo.xml` or their file name
+("Saga 001 (2012).cbz" is Saga #1). Files can also be added from the page.
+New files are picked up with the library scan, or straight away with **Rescan**.
+
+The reader turns pages with a swipe, a tap on either side, the arrow keys or the
+trackpad, and zooms with a pinch or a double tap. Each series reads left to
+right, right to left (manga; picked automatically from `ComicInfo.xml`) or as one
+vertical strip (webtoons; picked when the pages are long strips), and can be
+switched in the reader's settings. On a wide screen two pages sit side by side,
+with the cover and double-page spreads on their own. Progress is saved as you
+read, and finishing a book offers the next one.
+
+CBR (RAR) books are unpacked into `/data/comic-cache` when opened, keeping the
+six most recently read; zip-based CBZ files are read in place.
+
 ### KOReader `.sdr` Reading Data
 
 Place `.sdr` folders alongside their book files in your books directory. Shelfloom will automatically import highlights, bookmarks, and reading sessions during shelf scans.
@@ -231,6 +254,7 @@ npm run lint           # gofmt + go vet, eslint
 | `SHELFLOOM_COVERS_DIR` | `/data/covers` | Cover images |
 | `SHELFLOOM_LISTEN` | `:8000` | Listen address |
 | `SHELFLOOM_SCAN_INTERVAL` | `300` | Seconds between library scans |
+| `SHELFLOOM_COMICS_PATH` | `/comics` | Comics folder; the Comics section is off while it doesn't exist |
 | `SHELFLOOM_SERIAL_CHECK_INTERVAL` | `86400` | Seconds between web serial update checks |
 | `SHELFLOOM_FLARESOLVERR_URL` | | [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) address (e.g. `http://flaresolverr:8191`) for serial sites behind a bot check; Royal Road needs it |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` (`SHELFLOOM_LOG_LEVEL` still works) |

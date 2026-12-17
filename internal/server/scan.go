@@ -41,7 +41,16 @@ func (s *Server) Start(ctx context.Context, loops bool) {
 	if !loops {
 		return
 	}
-	s.bg.Add(4)
+	s.bg.Add(5)
+	go func() {
+		defer s.bg.Done()
+		for {
+			s.runComicScan(ctx)
+			if !sleepCtx(ctx, s.Config.ScanInterval) {
+				return
+			}
+		}
+	}()
 	go func() {
 		defer s.bg.Done()
 		s.librarySyncLoop(ctx)

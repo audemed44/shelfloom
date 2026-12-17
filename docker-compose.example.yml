@@ -8,6 +8,7 @@ services:
     volumes:
       - ./.data:/data
       - ./.data/books:/books
+      - ./.data/comics:/comics
     restart: unless-stopped
     # Cap Docker's copy of the logs: 3 files of 10 MB, oldest dropped.
     logging:
