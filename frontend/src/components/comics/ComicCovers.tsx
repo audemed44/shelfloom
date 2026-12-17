@@ -1,6 +1,11 @@
 import { Link } from 'react-router-dom'
-import { Check, Library } from 'lucide-react'
-import type { Comic, ComicMode, ComicSeries } from '../../types/comics'
+import { Check, Library, ListOrdered } from 'lucide-react'
+import type {
+  Comic,
+  ComicMode,
+  ComicOrder,
+  ComicSeries,
+} from '../../types/comics'
 import { comicCoverUrl, comicNumber, comicProgress } from '../../comics/urls'
 
 export const MODE_BADGE: Record<ComicMode, string | null> = {
@@ -156,5 +161,58 @@ export function ComicCard({
       </Link>
       {menu}
     </div>
+  )
+}
+
+/** A reading order: its next comic's cover, with the books after it peeking out. */
+export function OrderCard({ order }: { order: ComicOrder }) {
+  const progress = order.page_total ? order.pages_read / order.page_total : 0
+  const done =
+    order.comic_count > 0 && order.finished_count === order.comic_count
+  const lead = order.next ?? order.covers[0]
+  const next = order.next
+  return (
+    <Link
+      to={`/comics/orders/${order.id}`}
+      className="group block"
+      data-testid={`comic-order-${order.id}`}
+    >
+      <div className="book-cover relative aspect-[2/3] overflow-hidden bg-white/5">
+        <ListOrdered
+          size={28}
+          className="absolute left-1/2 top-1/2 -ml-[14px] -mt-[14px] text-white/10"
+        />
+        {lead && (
+          <Cover
+            id={lead.id}
+            version={lead.version}
+            alt={order.name}
+            className="relative transition-transform duration-700 group-hover:scale-105"
+          />
+        )}
+        <span className="absolute right-2 top-2 bg-black px-1.5 py-0.5 text-[9px] font-semibold tracking-widest text-white/80">
+          Order
+        </span>
+        {done && (
+          <span className="absolute left-2 top-2 flex size-5 items-center justify-center bg-white text-black">
+            <Check size={12} strokeWidth={3} />
+          </span>
+        )}
+        <ProgressBar value={progress} />
+      </div>
+      <p
+        className="mt-2 line-clamp-2 text-sm font-semibold leading-snug text-white normal-case"
+        data-normal-case
+      >
+        {order.name}
+      </p>
+      <p className="mt-0.5 truncate text-xs text-white/40 normal-case">
+        {order.comic_count === 0
+          ? 'Empty'
+          : next
+            ? `${order.finished_count}/${order.comic_count} · next: ${next.series_name} ${comicNumber(next.number)}`.trim()
+            : `${order.comic_count} books · finished`}
+      </p>
+    </Link>
   )
 }

@@ -156,6 +156,30 @@ const MOCK_BATCH_STATUS = {
   error: null,
 }
 
+const MOCK_COMIC = {
+  id: 5,
+  series_id: 2,
+  series_name: 'Avengers',
+  title: 'Avengers by Hickman v1',
+  number: 1,
+  page_count: 100,
+  current_page: 9,
+  last_read_at: '2026-03-10T00:00:00',
+  finished_at: null,
+  version: 'v1',
+}
+
+const MOCK_COMIC_ORDER = {
+  id: 3,
+  name: 'Hickman saga',
+  comic_count: 3,
+  finished_count: 1,
+  pages_read: 150,
+  page_total: 300,
+  covers: [],
+  next: MOCK_COMIC,
+}
+
 const MOCK_GOAL = {
   year: new Date().getFullYear(),
   target: 30,
@@ -166,9 +190,27 @@ const MOCK_GOAL = {
   per_month_needed: 3,
 }
 
+let comicsOn = false
+let comicSession = false
+
 function mockFetch(url: string, init?: RequestInit): Promise<Response> {
   let data: unknown = null
   const method = init?.method?.toUpperCase() ?? 'GET'
+
+  if (url.includes('/api/comic-orders'))
+    data = comicsOn ? [MOCK_COMIC_ORDER] : []
+  else if (url.includes('/api/comics'))
+    data = {
+      enabled: comicsOn,
+      path: '/comics',
+      series: [],
+      continue: comicsOn
+        ? [
+            MOCK_COMIC,
+            { ...MOCK_COMIC, id: 6, series_name: 'Saga', current_page: 9 },
+          ]
+        : [],
+    }
 
   if (url.includes('/api/books')) data = MOCK_BOOKS_RESPONSE
   else if (url.includes('/api/stats/goal/')) data = MOCK_GOAL
@@ -177,7 +219,20 @@ function mockFetch(url: string, init?: RequestInit): Promise<Response> {
   else if (url.includes('/api/stats/reading-time')) data = MOCK_TIME_SERIES
   else if (url.includes('/api/stats/pages')) data = MOCK_PAGES_SERIES
   else if (url.includes('/api/stats/recent-sessions'))
-    data = MOCK_RECENT_SESSIONS
+    data = comicSession
+      ? [
+          {
+            book_id: null,
+            comic_id: 5,
+            title: 'Avengers by Hickman v1',
+            author: 'Avengers',
+            duration: 900,
+            pages_read: 0,
+            start_time: new Date(Date.now() - 60_000).toISOString(),
+          },
+          ...MOCK_RECENT_SESSIONS,
+        ]
+      : MOCK_RECENT_SESSIONS
   else if (url.includes('/api/serials/fetch-pending-status'))
     data = MOCK_BATCH_STATUS
   else if (url.includes('/api/serials/dashboard')) data = MOCK_SERIALS_DASHBOARD
@@ -230,6 +285,8 @@ describe('Home', () => {
   let originalFetch: typeof globalThis.fetch
 
   beforeEach(() => {
+    comicsOn = false
+    comicSession = false
     originalFetch = globalThis.fetch
     fetchSpy = vi.fn((url: unknown, init?: RequestInit) =>
       mockFetch(String(url), init)
@@ -389,5 +446,32 @@ describe('Home', () => {
       'href',
       `/stats/year/${new Date().getFullYear()}`
     )
+  })
+
+  it('lists comic reading sessions in recent activity', async () => {
+    comicSession = true
+    await renderHome()
+    const row = (await screen.findByText('Avengers by Hickman v1')).closest('a')
+    expect(row).toHaveAttribute('href', '/comics/5/read')
+  })
+
+  it('shows comics and reading orders when comics are on', async () => {
+    comicsOn = true
+    await renderHome()
+    const section = await screen.findByTestId('home-comics')
+    expect(section).toHaveTextContent('Hickman saga')
+    expect(section).toHaveTextContent('next: Avengers #1')
+    // The order's next book isn't listed again as a comic in progress.
+    expect(section).toHaveTextContent('Page 10 of 100')
+    expect(screen.getAllByTestId(/^comic-\d+$/)).toHaveLength(1)
+    expect(screen.getByTestId('comic-order-3')).toHaveAttribute(
+      'href',
+      '/comics/orders/3'
+    )
+  })
+
+  it('leaves the comics section out when comics are off', async () => {
+    await renderHome()
+    expect(screen.queryByTestId('home-comics')).toBeNull()
   })
 })

@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FolderOpen, Library, RefreshCw, Search, Upload } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import {
+  FolderOpen,
+  Library,
+  ListOrdered,
+  Plus,
+  RefreshCw,
+  Search,
+  Upload,
+} from 'lucide-react'
 import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import { usePersistedState } from '../hooks/usePersistedState'
-import type { ComicLibrary, ComicSeries } from '../types/comics'
-import { ComicCard, SeriesCard } from '../components/comics/ComicCovers'
+import type { ComicLibrary, ComicOrder, ComicSeries } from '../types/comics'
+import {
+  ComicCard,
+  OrderCard,
+  SeriesCard,
+} from '../components/comics/ComicCovers'
 import UploadComicsModal from '../components/comics/UploadComicsModal'
 import { plural } from '../utils/plural'
 
@@ -47,6 +60,24 @@ export default function Comics() {
   )
   const [uploading, setUploading] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const navigate = useNavigate()
+  const { data: orders } = useApi<ComicOrder[]>('/api/comic-orders')
+  const [naming, setNaming] = useState(false)
+  const [orderName, setOrderName] = useState('')
+
+  const createOrder = async () => {
+    const name = orderName.trim()
+    if (!name) return
+    try {
+      const res = await api.post<{ order: ComicOrder }>('/api/comic-orders', {
+        name,
+        comic_ids: [],
+      })
+      if (res) navigate(`/comics/orders/${res.order.id}`)
+    } catch {
+      setNaming(false)
+    }
+  }
 
   const series = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -199,6 +230,76 @@ export default function Comics() {
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {data?.enabled && data.series.length > 0 && (
+        <section className="mb-10" data-testid="comic-orders">
+          <div className="rule mb-4 flex items-baseline justify-between">
+            <h2 className="text-[11px] font-semibold tracking-widest text-white">
+              Reading orders
+            </h2>
+            {!naming && (
+              <button
+                onClick={() => setNaming(true)}
+                data-testid="order-new"
+                className="flex items-center gap-1.5 text-xs font-semibold text-primary-400 hover:text-white normal-case"
+              >
+                <Plus size={13} /> New order
+              </button>
+            )}
+          </div>
+          {naming && (
+            <form
+              className="mb-4 flex max-w-md items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void createOrder()
+              }}
+            >
+              <input
+                value={orderName}
+                onChange={(e) => setOrderName(e.target.value)}
+                placeholder="Name, e.g. Hickman’s Avengers saga"
+                autoFocus
+                aria-label="Order name"
+                className="min-w-0 flex-1 border border-white/20 bg-black px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-primary focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!orderName.trim()}
+                className="bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary/80 disabled:opacity-40 normal-case"
+              >
+                Create
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNaming(false)
+                  setOrderName('')
+                }}
+                className="px-2 py-2 text-sm text-white/50 hover:text-white normal-case"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+          {orders && orders.length > 0 ? (
+            <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:gap-5 sm:px-6 lg:-mx-12 lg:px-12">
+              {orders.map((o) => (
+                <div key={o.id} className="w-32 shrink-0 sm:w-40">
+                  <OrderCard order={o} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            !naming && (
+              <p className="flex items-center gap-2 text-sm text-white/40 normal-case">
+                <ListOrdered size={15} />A reading order strings books from
+                different series into one run.
+              </p>
+            )
+          )}
         </section>
       )}
 

@@ -57,4 +57,25 @@ export interface ComicDetail {
   series: ComicSeries
   prev: Comic | null
   next: Comic | null
+  /** Set when opened from a reading order: prev and next follow it. */
+  order: { id: number; name: string } | null
+}
+
+/** A named list of comics read one after another, across series. */
+export interface ComicOrder {
+  id: number
+  name: string
+  comic_count: number
+  finished_count: number
+  pages_read: number
+  page_total: number
+  /** The first few comics, for the card. */
+  covers: Comic[]
+  /** The first comic not finished yet, in order. */
+  next: Comic | null
+}
+
+export interface ComicOrderDetail {
+  order: ComicOrder
+  comics: Comic[]
 }

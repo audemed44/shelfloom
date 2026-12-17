@@ -95,6 +95,8 @@ export default function ComicReaderRoute() {
 function ComicReader({ comicId }: { comicId: number }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  // Set when opened from a reading order: next and previous follow it.
+  const orderParam = Number(params.get('order')) || null
   const { width, height } = useWindowSize()
   const fullscreen = useFullscreen()
 
@@ -117,7 +119,9 @@ function ComicReader({ comicId }: { comicId: number }) {
   useEffect(() => {
     let cancelled = false
     api
-      .get<ComicDetail>(`/api/comics/${comicId}`)
+      .get<ComicDetail>(
+        `/api/comics/${comicId}${orderParam ? `?order=${orderParam}` : ''}`
+      )
       .then((d) => {
         if (cancelled || !d) return
         const asked = Number(params.get('page'))
@@ -340,7 +344,9 @@ function ComicReader({ comicId }: { comicId: number }) {
   }
 
   const openComic = (id: number) =>
-    navigate(`/comics/${id}/read`, { replace: true })
+    navigate(`/comics/${id}/read${orderParam ? `?order=${orderParam}` : ''}`, {
+      replace: true,
+    })
 
   // Reader-wide keys (the views handle turning pages).
   useEffect(() => {
@@ -463,8 +469,14 @@ function ComicReader({ comicId }: { comicId: number }) {
       >
         <div className="flex items-center gap-2 px-2 py-2 sm:px-4">
           <Link
-            to={`/comics/series/${series.id}`}
-            aria-label="Back to series"
+            to={
+              detail.order
+                ? `/comics/orders/${detail.order.id}`
+                : `/comics/series/${series.id}`
+            }
+            aria-label={
+              detail.order ? 'Back to reading order' : 'Back to series'
+            }
             className="p-2 text-white/80 hover:text-white"
           >
             <ArrowLeft size={20} />

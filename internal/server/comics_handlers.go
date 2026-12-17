@@ -415,6 +415,18 @@ func (s *Server) getComicHandler(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
+	// Opened from a reading order, "previous" and "next" follow the order.
+	var order any
+	if oid, err := strconv.ParseInt(r.URL.Query().Get("order"), 10, 64); err == nil {
+		name, op, on, found, err := s.orderNeighbours(ctx, oid, c.ID)
+		if err != nil {
+			return err
+		}
+		if found {
+			prev, next = op, on
+			order = map[string]any{"id": oid, "name": name}
+		}
+	}
 	return ok(w, map[string]any{
 		"comic":   c,
 		"pages":   pages,
@@ -424,6 +436,7 @@ func (s *Server) getComicHandler(w http.ResponseWriter, r *http.Request) error {
 		"series":  sresp,
 		"prev":    prev,
 		"next":    next,
+		"order":   order,
 	})
 }
 
