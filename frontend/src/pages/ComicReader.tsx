@@ -31,6 +31,7 @@ import {
   type ComicPrefs,
 } from '../comics/prefs'
 import { ComicProgressSaver } from '../comics/progress'
+import { SessionTracker } from '../reader/sync'
 import { comicNumber, comicPageUrl, comicThumbUrl } from '../comics/urls'
 
 function useWindowSize() {
@@ -162,6 +163,52 @@ function ComicReader({ comicId }: { comicId: number }) {
     }
   }, [comicId])
 
+  // Count reading time for the streak and stats, like the book reader:
+  // time counts while the tab is visible and the reader isn't idle.
+  const trackerRef = useRef<SessionTracker | null>(null)
+  useEffect(() => {
+    const tracker = new SessionTracker(
+      String(comicId),
+      undefined,
+      undefined,
+      undefined,
+      `/api/comics/${comicId}/session`
+    )
+    trackerRef.current = tracker
+    const visible = () => document.visibilityState === 'visible'
+    const onActivity = () => tracker.activity()
+    const onVisibility = () => {
+      if (visible()) {
+        tracker.tick(false) // time away doesn't count
+        tracker.activity()
+      } else {
+        tracker.tick(true)
+        void tracker.flush(true)
+      }
+    }
+    const onPageHide = () => {
+      tracker.tick(visible())
+      void tracker.flush(true)
+    }
+    const tick = setInterval(() => tracker.tick(visible()), 15_000)
+    const send = setInterval(() => void tracker.flush(), 60_000)
+    const events = ['pointerdown', 'wheel', 'keydown'] as const
+    for (const e of events)
+      window.addEventListener(e, onActivity, { passive: true })
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      clearInterval(tick)
+      clearInterval(send)
+      for (const e of events) window.removeEventListener(e, onActivity)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onPageHide)
+      tracker.tick(visible())
+      void tracker.flush(true)
+      trackerRef.current = null
+    }
+  }, [comicId])
+
   // The page itself must not scroll, bounce or zoom under the reader.
   useEffect(() => {
     const html = document.documentElement
@@ -190,6 +237,15 @@ function ComicReader({ comicId }: { comicId: number }) {
     [vertical, atEnd, spreads, index, page]
   )
   const pageCount = detail?.comic.page_count ?? 0
+
+  // A new page on screen is reading activity.
+  const lastPageRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!detail) return
+    if (lastPageRef.current !== null && lastPageRef.current !== page)
+      trackerRef.current?.activity(true)
+    lastPageRef.current = page
+  }, [detail, page])
 
   // Record the furthest page on screen.
   useEffect(() => {

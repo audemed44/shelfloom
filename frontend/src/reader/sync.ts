@@ -113,10 +113,11 @@ export class SessionTracker {
   private sentMs = 0
 
   constructor(
-    private bookId: string,
+    bookId: string,
     private now: () => number = Date.now,
     private idleMs = 5 * 60_000,
-    private fetcher: Fetch = (...args) => fetch(...args)
+    private fetcher: Fetch = (...args) => fetch(...args),
+    private path = `/api/books/${bookId}/web-session`
   ) {
     const t = now()
     this.startedAt = new Date(t)
@@ -151,7 +152,7 @@ export class SessionTracker {
     try {
       const res = await put(
         this.fetcher,
-        `/api/books/${this.bookId}/web-session`,
+        this.path,
         {
           start_time: this.startedAt.toISOString(),
           duration: Math.floor(activeMs / 1000),

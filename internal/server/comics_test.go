@@ -298,3 +298,84 @@ func TestComicUpload(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func TestComicSessionsCountInStats(t *testing.T) {
+	s := newTestServer(t)
+	makeCBZ(t, filepath.Join(s.comicsDir(), "Saga", "Saga 001.cbz"), 3, 10, 15, "")
+	if _, err := s.app.scanComics(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := s.app.DB.QueryRow("SELECT id FROM comics").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	day := today()
+	start := func(d date, hour int) string { return fmt.Sprintf("%sT%02d:00:00", d.iso(), hour) }
+	path := fmt.Sprintf("/api/comics/%d/session", id)
+	// The same sitting sent twice as it grows is one session.
+	expect(t, "session", s.do("PUT", path, map[string]any{"start_time": start(day, 12), "duration": 60, "pages_read": 2}, nil), 200)
+	expect(t, "session grows", s.do("PUT", path, map[string]any{"start_time": start(day, 12), "duration": 600, "pages_read": 12}, nil), 200)
+	expect(t, "yesterday", s.do("PUT", path, map[string]any{"start_time": start(day.addDays(-1), 12), "duration": 300}, nil), 200)
+	expect(t, "bad duration", s.do("PUT", path, map[string]any{"start_time": start(day, 12), "duration": -1}, nil), 422)
+	expect(t, "missing comic", s.do("PUT", "/api/comics/999/session", map[string]any{"start_time": start(day, 12), "duration": 1}, nil), 404)
+	expect(t, "finish", s.do("PUT", fmt.Sprintf("/api/comics/%d/progress", id), map[string]any{"page": 2}, nil), 200)
+
+	var st streaks
+	expect(t, "streaks", s.do("GET", "/api/stats/streaks", nil, &st), 200)
+	if st.Current != 2 {
+		t.Fatalf("streak %+v", st)
+	}
+	var o overview
+	expect(t, "overview", s.do("GET", "/api/stats/overview", nil, &o), 200)
+	if o.TotalSeconds != 900 || o.TotalPages != 0 || o.ReadingDays != 2 || o.BooksRead != 0 {
+		t.Fatalf("overview %+v", o)
+	}
+	var pages, times []seriesPoint
+	expect(t, "pages", s.do("GET", "/api/stats/pages?granularity=day", nil, &pages), 200)
+	expect(t, "time", s.do("GET", "/api/stats/reading-time?granularity=day", nil, &times), 200)
+	sum := func(ps []seriesPoint) (n int64) {
+		for _, p := range ps {
+			n += p.Value
+		}
+		return
+	}
+	if sum(pages) != 0 || sum(times) != 900 {
+		t.Fatalf("pages %v time %v", pages, times)
+	}
+	var cs struct {
+		Seconds  int64 `json:"total_reading_time_seconds"`
+		Pages    int64 `json:"pages_read"`
+		Sessions int64 `json:"sessions"`
+		Days     int64 `json:"reading_days"`
+		Comics   int64 `json:"comics_read"`
+		Finished int64 `json:"comics_finished"`
+	}
+	expect(t, "comic stats", s.do("GET", "/api/stats/comics", nil, &cs), 200)
+	if cs.Seconds != 900 || cs.Pages != 12 || cs.Sessions != 2 || cs.Days != 2 || cs.Comics != 1 || cs.Finished != 1 {
+		t.Fatalf("comic stats %+v", cs)
+	}
+	var cal []struct {
+		Date  string `json:"date"`
+		Books []struct {
+			BookID        string `json:"book_id"`
+			Duration      int64  `json:"duration"`
+			ComicSeriesID *int64 `json:"comic_series_id"`
+		} `json:"books"`
+	}
+	expect(t, "calendar", s.do("GET", fmt.Sprintf("/api/stats/calendar?year=%d&month=%d", day.Year(), int(day.Month())), nil, &cal), 200)
+	found := false
+	for _, d := range cal {
+		if d.Date == day.iso() {
+			found = len(d.Books) == 1 && d.Books[0].BookID == fmt.Sprintf("comic-%d", id) && d.Books[0].Duration == 600 && d.Books[0].ComicSeriesID != nil
+		}
+	}
+	if !found {
+		t.Fatalf("calendar %+v", cal)
+	}
+	// Deleting the comic keeps the time read.
+	expect(t, "delete", s.do("DELETE", fmt.Sprintf("/api/comics/%d", id), nil, nil), 204)
+	expect(t, "streaks after delete", s.do("GET", "/api/stats/streaks", nil, &st), 200)
+	if st.Current != 2 {
+		t.Fatalf("streak after delete %+v", st)
+	}
+}
