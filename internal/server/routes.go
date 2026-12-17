@@ -146,6 +146,25 @@ func (s *Server) routes() []route {
 		{"DELETE /api/zlibrary/domains/{domain}", s.zlibRemoveDomainHandler},
 		{"GET /api/zlibrary/domains/check", s.zlibCheckDomainHandler},
 
+		// comics
+		{"GET /api/comics", s.comicLibraryHandler},
+		{"POST /api/comics", s.uploadComicsHandler},
+		{"POST /api/comics/scan", s.triggerComicScanHandler},
+		{"GET /api/comics/scan", s.comicScanStatusHandler},
+		{"GET /api/comic-series/{series_id}", s.getComicSeriesHandler},
+		{"PATCH /api/comic-series/{series_id}", s.updateComicSeriesHandler},
+		{"POST /api/comic-series/{series_id}/read", s.markComicSeriesHandler},
+		{"DELETE /api/comic-series/{series_id}/read", s.markComicSeriesHandler},
+		{"GET /api/comics/{comic_id}", s.getComicHandler},
+		{"DELETE /api/comics/{comic_id}", s.deleteComicHandler},
+		{"GET /api/comics/{comic_id}/cover", s.comicCoverHandler},
+		{"GET /api/comics/{comic_id}/pages/{page}", s.comicPageHandler},
+		{"GET /api/comics/{comic_id}/thumbs/{page}", s.comicThumbHandler},
+		{"PUT /api/comics/{comic_id}/progress", s.comicProgressHandler},
+		{"POST /api/comics/{comic_id}/progress", s.comicProgressHandler},
+		{"POST /api/comics/{comic_id}/read", s.markComicHandler},
+		{"DELETE /api/comics/{comic_id}/read", s.markComicHandler},
+
 		// AI recommendations
 		{"GET /api/recommendations", s.recommendationsHandler},
 		{"POST /api/recommendations/refresh", s.refreshRecommendationsHandler},

@@ -21,6 +21,9 @@ const Lenses = lazy(() => import('./pages/Lenses'))
 const LensDetail = lazy(() => import('./pages/LensDetail'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 const Reader = lazy(() => import('./pages/Reader'))
+const Comics = lazy(() => import('./pages/Comics'))
+const ComicSeries = lazy(() => import('./pages/ComicSeries'))
+const ComicReader = lazy(() => import('./pages/ComicReader'))
 const SetupWizard = lazy(() => import('./components/SetupWizard'))
 
 export default function App() {
@@ -52,6 +55,14 @@ export default function App() {
       )}
       <Routes>
         <Route path="books/:id/read" element={<Reader />} />
+        <Route
+          path="comics/:id/read"
+          element={
+            <Suspense fallback={<div className="fixed inset-0 bg-black" />}>
+              <ComicReader />
+            </Suspense>
+          }
+        />
         <Route path="/" element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="library" element={<Library />} />
@@ -61,6 +72,8 @@ export default function App() {
           <Route path="stats/year/:year" element={<YearInReview />} />
           <Route path="serials" element={<Serials />} />
           <Route path="serials/:id" element={<SerialDetail />} />
+          <Route path="comics" element={<Comics />} />
+          <Route path="comics/series/:id" element={<ComicSeries />} />
           <Route path="series" element={<SeriesList />} />
           <Route path="series/:id" element={<SeriesDetail />} />
           <Route path="lenses" element={<Lenses />} />
