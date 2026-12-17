@@ -23,6 +23,7 @@ const NotFound = lazy(() => import('./pages/NotFound'))
 const Reader = lazy(() => import('./pages/Reader'))
 const Comics = lazy(() => import('./pages/Comics'))
 const ComicSeries = lazy(() => import('./pages/ComicSeries'))
+const ComicOrder = lazy(() => import('./pages/ComicOrder'))
 const ComicReader = lazy(() => import('./pages/ComicReader'))
 const SetupWizard = lazy(() => import('./components/SetupWizard'))
 
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="serials/:id" element={<SerialDetail />} />
           <Route path="comics" element={<Comics />} />
           <Route path="comics/series/:id" element={<ComicSeries />} />
+          <Route path="comics/orders/:id" element={<ComicOrder />} />
           <Route path="series" element={<SeriesList />} />
           <Route path="series/:id" element={<SeriesDetail />} />
           <Route path="lenses" element={<Lenses />} />

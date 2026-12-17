@@ -207,6 +207,12 @@ switched in the reader's settings. On a wide screen two pages sit side by side,
 with the cover and double-page spreads on their own. Progress is saved as you
 read, and finishing a book offers the next one.
 
+A **reading order** strings books from different series into one run, for
+example Fantastic Four vol 1 and 2, then Avengers vol 1 and 2, then Secret Wars.
+Make one with *New order* on the Comics page, add books from any series and
+reorder them. Opened from an order, the reader's next and previous book follow
+it, and the order shows on the home page with the next book to read.
+
 CBR (RAR) books are unpacked into `/data/comic-cache` when opened, keeping the
 six most recently read; zip-based CBZ files are read in place.
 

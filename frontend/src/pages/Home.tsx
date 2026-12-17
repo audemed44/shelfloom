@@ -31,6 +31,8 @@ import { getBookCoverUrl } from '../utils/bookCover'
 import { GOAL_STATUS } from '../types/goals'
 import type { GoalProgress } from '../types/goals'
 import { useQuickSearch } from '../components/search/QuickSearch'
+import { ComicCard, OrderCard } from '../components/comics/ComicCovers'
+import type { Comic, ComicLibrary, ComicOrder } from '../types/comics'
 import { CoverImage } from '../components/shared/CoverFallback'
 import ReadyToRead, {
   hasReadyContent,
@@ -55,7 +57,9 @@ interface TimeSeriesEntry {
 }
 
 interface RecentSession {
-  book_id: string
+  /** Set for a book session; comic sessions carry comic_id instead. */
+  book_id: string | null
+  comic_id?: number | null
   title: string
   author: string | null
   duration: number
@@ -513,7 +517,11 @@ function ActivityFeed({ sessions }: { sessions: RecentSession[] }) {
       {sessions.map((s, i) => (
         <Link
           key={i}
-          to={`/books/${s.book_id}`}
+          to={
+            s.comic_id != null
+              ? `/comics/${s.comic_id}/read`
+              : `/books/${s.book_id}`
+          }
           className="group grid grid-cols-[1fr_auto] items-center gap-4 border-b border-white/[0.1] py-3 transition-colors hover:bg-white/[0.04] sm:grid-cols-[2rem_1fr_auto_auto_auto]"
           data-testid="activity-item"
         >
@@ -677,6 +685,9 @@ export default function Home() {
     '/api/stats/recent-sessions?limit=10'
   )
 
+  const { data: comicLibrary } = useApi<ComicLibrary>('/api/comics')
+  const { data: comicOrders } = useApi<ComicOrder[]>('/api/comic-orders')
+
   const { data: pendingVerdicts } = useApi<
     { id: string; title: string; cover_path: string | null }[]
   >('/api/stats/pending-verdicts')
@@ -789,6 +800,24 @@ export default function Home() {
     () => (recentSessions ?? []).slice(0, 5),
     [recentSessions]
   )
+  // Reading orders with books left come first, then the comics in progress.
+  const comicItems = useMemo(() => {
+    const orders = (comicOrders ?? [])
+      .filter((o) => o.next)
+      .map((order) => ({ key: `o${order.id}`, order, comic: null }))
+    const inOrders = new Set(orders.map((o) => o.order.next?.id))
+    const carry = (comicLibrary?.continue ?? [])
+      .filter((comic) => !inOrders.has(comic.id))
+      .map((comic) => ({
+        key: `c${comic.id}`,
+        order: null,
+        comic,
+      }))
+    return [...orders, ...carry] as (
+      | { key: string; order: ComicOrder; comic: null }
+      | { key: string; order: null; comic: Comic }
+    )[]
+  }, [comicOrders, comicLibrary])
   const booksCompletedThisYear = useMemo(
     () =>
       (completedBooks ?? []).filter((b) =>
@@ -979,6 +1008,36 @@ export default function Home() {
               Ready to Read
             </SectionTitle>
             <ReadyToRead state={ready} />
+          </section>
+        )}
+
+        {/* Comics: carry on reading, and reading orders with books left */}
+        {comicLibrary?.enabled && comicItems.length > 0 && (
+          <section className="col-span-12" data-testid="home-comics">
+            <SectionTitle
+              index={next()}
+              action={
+                <Link
+                  to="/comics"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-primary-400 hover:text-white"
+                >
+                  Comics <ArrowRight size={13} />
+                </Link>
+              }
+            >
+              Comics
+            </SectionTitle>
+            <ScrollRow>
+              {comicItems.map((item) => (
+                <div key={item.key} className={ROW_ITEM_CLASS}>
+                  {item.order ? (
+                    <OrderCard order={item.order} />
+                  ) : (
+                    <ComicCard comic={item.comic} showSeries />
+                  )}
+                </div>
+              ))}
+            </ScrollRow>
           </section>
         )}
 

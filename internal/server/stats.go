@@ -555,7 +555,7 @@ func (s *Server) byGroupHandler(kind string) handlerFunc {
 	}
 }
 
-// recentSessionsHandler lists the latest sessions, leaving out those under a
+// recentSessionsHandler lists the latest book and comic sessions, leaving out those under a
 // minute (a book opened and closed again), which would show as "0m".
 func (s *Server) recentSessionsHandler(w http.ResponseWriter, r *http.Request) error {
 	q := newQuery(r)
@@ -563,13 +563,23 @@ func (s *Server) recentSessionsHandler(w http.ResponseWriter, r *http.Request) e
 	if err := q.err(); err != nil {
 		return err
 	}
-	rows, err := s.DB.QueryContext(r.Context(), "SELECT books.id, books.title, books.author, reading_sessions.duration, reading_sessions.pages_read, reading_sessions.start_time FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration >= 60 ORDER BY reading_sessions.start_time DESC LIMIT ?", limit)
+	// Comic sessions are listed with the book sessions: comic_id is set and
+	// book_id empty, the author is the series.
+	rows, err := s.DB.QueryContext(r.Context(), "SELECT book_id, comic_id, title, author, duration, pages_read, start_time FROM ("+
+		"SELECT books.id AS book_id, NULL AS comic_id, books.title AS title, books.author AS author, reading_sessions.duration AS duration, reading_sessions.pages_read AS pages_read, reading_sessions.start_time AS start_time "+
+		"FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id "+
+		"WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration >= 60 "+
+		"UNION ALL SELECT NULL, comics.id, comics.title, comic_series.name, comic_sessions.duration, comic_sessions.pages_read, comic_sessions.start_time "+
+		"FROM comic_sessions JOIN comics ON comic_sessions.comic_id = comics.id JOIN comic_series ON comic_series.id = comics.series_id "+
+		"WHERE comic_sessions.duration >= 60"+
+		") ORDER BY start_time DESC LIMIT ?", limit)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	type recent struct {
-		BookID    string  `json:"book_id"`
+		BookID    *string `json:"book_id"`
+		ComicID   *int64  `json:"comic_id"`
 		Title     string  `json:"title"`
 		Author    *string `json:"author"`
 		Duration  *int64  `json:"duration"`
@@ -580,7 +590,7 @@ func (s *Server) recentSessionsHandler(w http.ResponseWriter, r *http.Request) e
 	for rows.Next() {
 		var rc recent
 		var start store.Time
-		if err := rows.Scan(&rc.BookID, &rc.Title, &rc.Author, &rc.Duration, &rc.PagesRead, &start); err != nil {
+		if err := rows.Scan(&rc.BookID, &rc.ComicID, &rc.Title, &rc.Author, &rc.Duration, &rc.PagesRead, &start); err != nil {
 			return err
 		}
 		if start.Valid {
