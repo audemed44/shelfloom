@@ -161,6 +161,8 @@ func (s *Server) routes() []route {
 		{"GET /api/comics/{comic_id}/pages/{page}", s.comicPageHandler},
 		{"GET /api/comics/{comic_id}/thumbs/{page}", s.comicThumbHandler},
 		{"PUT /api/comics/{comic_id}/progress", s.comicProgressHandler},
+		{"PUT /api/comics/{comic_id}/session", s.comicSessionHandler},
+		{"GET /api/stats/comics", s.comicStatsHandler},
 		{"POST /api/comics/{comic_id}/progress", s.comicProgressHandler},
 		{"POST /api/comics/{comic_id}/read", s.markComicHandler},
 		{"DELETE /api/comics/{comic_id}/read", s.markComicHandler},

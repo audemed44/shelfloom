@@ -60,7 +60,7 @@ func sessionFilters(from, to store.Time) (string, []any) {
 
 // readingDates are the local days with a session longer than zero.
 func readingDates(ctx context.Context, q querier) ([]date, error) {
-	rows, err := q.QueryContext(ctx, "SELECT date("+localStart+") AS day FROM reading_sessions WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration > 0 GROUP BY day ORDER BY day")
+	rows, err := q.QueryContext(ctx, "SELECT date("+localStart+") AS day FROM "+readingActivity+" WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration > 0 GROUP BY day ORDER BY day")
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +216,7 @@ func getOverview(ctx context.Context, q querier, from, to store.Time) (*overview
 	where, args := sessionFilters(from, to)
 	var first store.Time
 	if err := q.QueryRowContext(ctx, "SELECT coalesce(sum(reading_sessions.duration), 0), coalesce(sum(reading_sessions.pages_read), 0), count(reading_sessions.id), "+
-		"count(DISTINCT CASE WHEN (reading_sessions.duration > 0) THEN date("+localStart+") END), min(reading_sessions.start_time) FROM reading_sessions WHERE "+where, args...).
+		"count(DISTINCT CASE WHEN (reading_sessions.duration > 0) THEN date("+localStart+") END), min(reading_sessions.start_time) FROM "+readingActivity+" WHERE "+where, args...).
 		Scan(&o.TotalSeconds, &o.TotalPages, &o.Sessions, &o.ReadingDays, &first); err != nil {
 		return nil, err
 	}
@@ -288,12 +288,12 @@ type seriesPoint struct {
 }
 
 func timeSeries(ctx context.Context, q querier, metric, granularity string, from, to store.Time) ([]seriesPoint, error) {
-	col := "reading_sessions.duration"
+	col, source := "reading_sessions.duration", readingActivity
 	if metric == "pages" {
-		col = "reading_sessions.pages_read"
+		col, source = "reading_sessions.pages_read", "reading_sessions"
 	}
 	where, args := sessionFilters(from, to)
-	rows, err := q.QueryContext(ctx, "SELECT "+bucketSQL(granularity)+" AS bucket, coalesce(sum("+col+"), 0) AS value FROM reading_sessions WHERE "+where+" GROUP BY bucket ORDER BY bucket", args...)
+	rows, err := q.QueryContext(ctx, "SELECT "+bucketSQL(granularity)+" AS bucket, coalesce(sum("+col+"), 0) AS value FROM "+source+" WHERE "+where+" GROUP BY bucket ORDER BY bucket", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +435,7 @@ func (s *Server) heatmapHandler(w http.ResponseWriter, r *http.Request) error {
 	}
 	start, end := newDate(int(year), 1, 1), newDate(int(year), 12, 31)
 	where, args := sessionFilters(localDayBounds(start, end))
-	rows, err := s.DB.QueryContext(r.Context(), "SELECT date("+localStart+") AS day, coalesce(sum(reading_sessions.duration), 0) AS seconds FROM reading_sessions WHERE "+where+" GROUP BY day ORDER BY day", args...)
+	rows, err := s.DB.QueryContext(r.Context(), "SELECT date("+localStart+") AS day, coalesce(sum(reading_sessions.duration), 0) AS seconds FROM "+readingActivity+" WHERE "+where+" GROUP BY day ORDER BY day", args...)
 	if err != nil {
 		return err
 	}
@@ -473,7 +473,7 @@ func (s *Server) distributionHandler(w http.ResponseWriter, r *http.Request) err
 	}
 	where, args := sessionFilters(from, to)
 	by := func(format string) (map[int]int64, error) {
-		rows, err := s.DB.QueryContext(r.Context(), "SELECT strftime('"+format+"', "+localStart+") AS k, coalesce(sum(reading_sessions.duration), 0) AS seconds FROM reading_sessions WHERE "+where+" GROUP BY k", args...)
+		rows, err := s.DB.QueryContext(r.Context(), "SELECT strftime('"+format+"', "+localStart+") AS k, coalesce(sum(reading_sessions.duration), 0) AS seconds FROM "+readingActivity+" WHERE "+where+" GROUP BY k", args...)
 		if err != nil {
 			return nil, err
 		}
@@ -605,22 +605,28 @@ func (s *Server) calendarHandler(w http.ResponseWriter, r *http.Request) error {
 	last := first.addDays(32)
 	last = newDate(last.Year(), last.Month(), 1).addDays(-1)
 	start, end := localDayBounds(first, last)
-	rows, err := s.DB.QueryContext(r.Context(), "SELECT date("+localStart+") AS day, books.id AS book_id, books.title, coalesce(sum(reading_sessions.duration), 0) AS total_duration FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id "+
+	// Comics read that day are listed too, as "comic-<id>" with their series.
+	rows, err := s.DB.QueryContext(r.Context(), "SELECT day, book_id, title, total_duration, series_id FROM ("+
+		"SELECT date("+localStart+") AS day, books.id AS book_id, books.title AS title, coalesce(sum(reading_sessions.duration), 0) AS total_duration, NULL AS series_id FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id "+
 		"WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.start_time >= ? AND reading_sessions.start_time <= ? AND reading_sessions.duration > 0 "+
-		"GROUP BY day, books.id ORDER BY day, sum(reading_sessions.duration) DESC", start, end)
+		"GROUP BY day, books.id "+
+		"UNION ALL SELECT date(comic_sessions.start_time, 'localtime'), 'comic-' || comics.id, comics.title, sum(comic_sessions.duration), comics.series_id FROM comic_sessions JOIN comics ON comic_sessions.comic_id = comics.id "+
+		"WHERE comic_sessions.start_time >= ? AND comic_sessions.start_time <= ? AND comic_sessions.duration > 0 GROUP BY 1, comics.id"+
+		") ORDER BY day, total_duration DESC", start, end, start, end)
 	if err != nil {
 		return err
 	}
 	type entry struct {
-		BookID   string `json:"book_id"`
-		Title    string `json:"title"`
-		Duration int64  `json:"duration"`
+		BookID        string `json:"book_id"`
+		Title         string `json:"title"`
+		Duration      int64  `json:"duration"`
+		ComicSeriesID *int64 `json:"comic_series_id,omitempty"`
 	}
 	days := map[string][]entry{}
 	for rows.Next() {
 		var day *string
 		var e entry
-		if err := rows.Scan(&day, &e.BookID, &e.Title, &e.Duration); err != nil {
+		if err := rows.Scan(&day, &e.BookID, &e.Title, &e.Duration, &e.ComicSeriesID); err != nil {
 			rows.Close()
 			return err
 		}

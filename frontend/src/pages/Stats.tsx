@@ -10,6 +10,15 @@ import { getBookCoverUrl } from '../utils/bookCover'
 // Types
 // ===========================================================================
 
+interface ComicStats {
+  total_reading_time_seconds: number
+  pages_read: number
+  sessions: number
+  reading_days: number
+  comics_read: number
+  comics_finished: number
+}
+
 interface StatsOverview {
   books_owned: number
   books_read: number
@@ -60,9 +69,11 @@ interface CompletedBook {
 }
 
 interface CalendarBook {
+  /** A book id, or "comic-<id>" for a comic (with comic_series_id). */
   book_id: string
   title: string
   duration: number
+  comic_series_id?: number
 }
 
 interface CalendarDay {
@@ -1604,7 +1615,11 @@ function MonthCalendar({
                     className={`size-2.5 shrink-0 rounded-full ${BOOK_COLOR_CLASSES[ci]}`}
                   />
                   <Link
-                    to={`/books/${b.book_id}`}
+                    to={
+                      b.comic_series_id
+                        ? `/comics/series/${b.comic_series_id}`
+                        : `/books/${b.book_id}`
+                    }
                     className="min-w-0 flex-1 truncate font-semibold text-white hover:underline"
                   >
                     {b.title}
@@ -1726,6 +1741,46 @@ interface OverviewTabProps {
   authorMax: number
   authorCount: number
   distribution: DistributionData | null
+  comics: ComicStats | null
+}
+
+/** Comic reading in the range: its time is in the totals above too. */
+function ComicsBlock({ comics }: { comics: ComicStats }) {
+  const items = [
+    { label: 'Time Reading', value: fmtSec(comics.total_reading_time_seconds) },
+    { label: 'Pages Turned', value: comics.pages_read.toLocaleString() },
+    { label: 'Comics Finished', value: String(comics.comics_finished) },
+    { label: 'Days With Comics', value: String(comics.reading_days) },
+  ]
+  return (
+    <div className="col-span-12 bg-black p-4 sm:p-6" data-testid="comic-stats">
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-lg font-bold tracking-tight">Comics</h3>
+        <Link
+          to="/comics"
+          className="text-xs font-semibold text-white/50 hover:text-white"
+        >
+          Open comics
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+        {items.map((m) => (
+          <div key={m.label}>
+            <p className="mb-1 text-[10px] font-black tracking-widest text-white/40">
+              {m.label}
+            </p>
+            <p className="text-2xl font-extrabold tracking-tighter tabular-nums sm:text-4xl">
+              {m.value}
+            </p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-4 text-xs normal-case text-white/30">
+        Comic reading time is included in the totals and the streak; books
+        finished and pages read count books only.
+      </p>
+    </div>
+  )
 }
 
 function OverviewTab({
@@ -1745,6 +1800,7 @@ function OverviewTab({
   authorMax,
   authorCount,
   distribution,
+  comics,
 }: OverviewTabProps) {
   const gridStyle: React.CSSProperties = {
     display: 'grid',
@@ -1866,6 +1922,10 @@ function OverviewTab({
           </div>
         </div>
       </div>
+
+      {comics && (comics.sessions > 0 || comics.comics_finished > 0) && (
+        <ComicsBlock comics={comics} />
+      )}
 
       {/* Books completed */}
       {completed.length > 0 && (
@@ -2444,6 +2504,9 @@ export default function Stats() {
   const { data: calendarDays } = useApi<CalendarDay[]>(
     `/api/stats/calendar?year=${calYear}&month=${calMonth}`
   )
+  const { data: comicStats } = useApi<ComicStats>(
+    `/api/stats/comics${rangeQuery}`
+  )
   const { data: monthlyData } = useApi<TimeSeriesEntry[]>(
     '/api/stats/reading-time?granularity=month'
   )
@@ -2589,6 +2652,7 @@ export default function Stats() {
             authorMax={authorMax}
             authorCount={byAuthor?.length ?? 0}
             distribution={distribution}
+            comics={comicStats}
           />
         )}
         {tab === 'reading-time' && (
