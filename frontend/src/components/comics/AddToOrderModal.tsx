@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, ListPlus, Search, X } from 'lucide-react'
 import { useApi } from '../../hooks/useApi'
@@ -92,7 +93,9 @@ export default function AddToOrderModal({
   const toggle = (id: number) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
-  return (
+  // Portalled: the page sits under the phone tab bar, which would cover
+  // the bottom sheet's buttons.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-4"
       onClick={(e) => {
@@ -165,7 +168,7 @@ export default function AddToOrderModal({
             </p>
           )}
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-white/10 px-5 py-3">
+        <div className="flex items-center justify-between gap-3 border-t border-white/10 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <span className="text-xs text-white/40 normal-case">
             {picked.length > 0 ? `${picked.length} picked` : 'Tick books'}
           </span>
@@ -178,6 +181,7 @@ export default function AddToOrderModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useRef, useState } from 'react'
 import { Check, FileUp, Loader2, Upload, X, AlertTriangle } from 'lucide-react'
 import type { ComicSeries } from '../../types/comics'
@@ -105,7 +106,9 @@ export default function UploadComicsModal({
 
   const allDone = items.length > 0 && items.every((i) => i.state === 'done')
 
-  return (
+  // Portalled: the page sits under the phone tab bar, which would cover
+  // the bottom sheet's buttons.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-4"
       onClick={(e) => {
@@ -285,6 +288,7 @@ export default function UploadComicsModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
