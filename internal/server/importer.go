@@ -689,9 +689,10 @@ func importStatsDB(ctx context.Context, db *store.DB, path string) (int, error) 
 				var source string
 				err := tx.QueryRowContext(ctx, "SELECT id, source FROM reading_sessions WHERE source_key = ?", ss.SourceKey).Scan(&id, &source)
 				if err == nil {
-					// Repair imports from older logic that rescaled KOReader pages.
+					// Repair imports from older logic that rescaled KOReader pages,
+					// and follow a session that grew; corrections by hand stay.
 					if source == "stats_db" {
-						if _, err := tx.ExecContext(ctx, "UPDATE reading_sessions SET start_time = ?, duration = ?, pages_read = ? WHERE id = ?", store.T(ss.Start), ss.Duration, ss.PagesRead, id); err != nil {
+						if _, err := tx.ExecContext(ctx, "UPDATE reading_sessions SET start_time = ?, duration = ?, pages_read = ? WHERE id = ? AND edited_at IS NULL", store.T(ss.Start), ss.Duration, ss.PagesRead, id); err != nil {
 							return err
 						}
 					}
@@ -773,49 +774,29 @@ func recordUnmatched(ctx context.Context, tx *sql.Tx, sb koreader.StatsBook, lis
 }
 
 // dedupSessions dismisses .sdr sessions that a statistics-database session
-// (within five minutes) already covers; it returns how many.
+// (within five minutes) already covers, or the other way round when the
+// reader corrected the .sdr one; it returns how many.
 func dedupSessions(ctx context.Context, db *store.DB, bookID string) (int, error) {
-	rows, err := db.QueryContext(ctx, "SELECT id, start_time, source FROM reading_sessions WHERE book_id = ? AND dismissed = 0", bookID)
+	stats, sdr, err := sessionsToPair(ctx, db, bookID)
 	if err != nil {
 		return 0, err
 	}
-	type sess struct {
-		id     int64
-		start  store.Time
-		source string
-	}
-	var stats, sdr []sess
-	for rows.Next() {
-		var x sess
-		if err := rows.Scan(&x.id, &x.start, &x.source); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		switch x.source {
-		case "stats_db":
-			stats = append(stats, x)
-		case "sdr":
-			sdr = append(sdr, x)
-		}
-	}
-	rows.Close()
+	seen := map[int64]bool{}
 	var dismiss []any
 	for _, s := range sdr {
-		if !s.start.Valid {
-			continue
-		}
 		for _, st := range stats {
-			if !st.start.Valid {
-				continue
-			}
 			d := s.start.Sub(st.start.Time)
 			if d < 0 {
 				d = -d
 			}
-			if d <= 300*time.Second {
-				dismiss = append(dismiss, s.id)
-				break
+			if d > 300*time.Second {
+				continue
 			}
+			if id := duplicateOf(s, st); id != 0 && !seen[id] {
+				seen[id] = true
+				dismiss = append(dismiss, id)
+			}
+			break
 		}
 	}
 	if len(dismiss) > 0 {

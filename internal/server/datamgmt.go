@@ -47,7 +47,7 @@ func briefOf(s sessionOut) sessionBrief {
 
 func (s *Server) duplicateSessionsHandler(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+prefixed("reading_sessions", sessionColumns)+", books.title, books.author FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id WHERE reading_sessions.dismissed = 1 ORDER BY books.id, reading_sessions.start_time")
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+prefixed("reading_sessions", sessionColumns)+", books.title, books.author FROM reading_sessions JOIN books ON reading_sessions.book_id = books.id WHERE reading_sessions.dismissed = 1 AND reading_sessions.deleted = 0 ORDER BY books.id, reading_sessions.start_time")
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (s *Server) setSessionDismissedHandler(w http.ResponseWriter, r *http.Reque
 	if err := b.err(); err != nil {
 		return err
 	}
-	res, err := s.DB.ExecContext(r.Context(), "UPDATE reading_sessions SET dismissed = ? WHERE id = ?", *dismissed, id)
+	res, err := s.DB.ExecContext(r.Context(), "UPDATE reading_sessions SET dismissed = ?, deleted = 0 WHERE id = ?", *dismissed, id)
 	if err != nil {
 		return err
 	}
@@ -351,6 +351,9 @@ func (s *Server) mergeBooksHandler(w http.ResponseWriter, r *http.Request) error
 	}
 	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE reading_sessions SET book_id = ? WHERE book_id = ?", *keep, *discard); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE reading_sessions SET original_book_id = ? WHERE original_book_id = ?", *keep, *discard); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE highlights SET book_id = ? WHERE book_id = ?", *keep, *discard); err != nil {
