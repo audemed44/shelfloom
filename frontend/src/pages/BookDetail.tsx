@@ -1,4 +1,11 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import {
+  Fragment,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom'
 import {
@@ -29,6 +36,7 @@ import LogSessionModal from '../components/book-detail/LogSessionModal'
 import VerdictModal from '../components/book-detail/VerdictModal'
 import type { BookDetail, Shelf, ReadingSession, Highlight } from '../types'
 import type { SeriesBook } from '../types/api'
+import { gapLabel, seriesGaps } from '../utils/seriesGaps'
 import { getBookCoverUrl } from '../utils/bookCover'
 import StarRating from '../components/shared/StarRating'
 import { CoverImage } from '../components/shared/CoverFallback'
@@ -122,6 +130,7 @@ function SeriesShelf({
   const currentIndex = books.findIndex(
     (b) => String(b.book_id) === String(currentBookId)
   )
+  const gaps = seriesGaps(books.map((b) => b.sequence))
 
   // Centre the current book inside the shelf without moving the page.
   useEffect(() => {
@@ -198,61 +207,73 @@ function SeriesShelf({
         className="relative -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 pt-2 sm:mx-0 sm:gap-4 sm:px-1 no-scrollbar"
         data-testid="series-shelf-list"
       >
-        {books.map((sb) => {
+        {books.map((sb, i) => {
           const isCurrent = String(sb.book_id) === String(currentBookId)
+          const gap = gaps.get(i)
           return (
-            <Link
-              key={sb.book_id}
-              ref={isCurrent ? currentRef : undefined}
-              to={`/books/${sb.book_id}`}
-              aria-current={isCurrent ? 'page' : undefined}
-              data-testid="series-shelf-book"
-              className="group w-24 shrink-0 snap-start sm:w-28"
-            >
-              <div
-                className={`book-cover relative aspect-[2/3] overflow-hidden rounded-lg bg-ink-700 transition-all duration-300 ${
-                  isCurrent
-                    ? 'outline outline-2 outline-offset-2 outline-primary'
-                    : 'opacity-80 group-hover:opacity-100 group-hover:-translate-y-1'
-                }`}
-              >
-                <div className="absolute inset-0 grid place-items-center p-2 text-center text-[10px] leading-tight text-white/40">
-                  {sb.title}
+            <Fragment key={sb.book_id}>
+              {gap && (
+                <div className="w-24 shrink-0 snap-start sm:w-28">
+                  <div
+                    className="grid aspect-[2/3] place-items-center border-2 border-dashed border-white/25 p-2 text-center text-xs font-semibold text-white/55"
+                    data-testid="series-gap"
+                  >
+                    {gapLabel(gap)} missing
+                  </div>
                 </div>
-                <img
-                  src={getBookCoverUrl(sb.book_id, sb.cover_path)}
-                  alt=""
-                  loading="lazy"
-                  className="relative h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none'
-                  }}
-                />
-                <span
-                  className={`absolute left-0 top-0 px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
+              )}
+              <Link
+                ref={isCurrent ? currentRef : undefined}
+                to={`/books/${sb.book_id}`}
+                aria-current={isCurrent ? 'page' : undefined}
+                data-testid="series-shelf-book"
+                className="group w-24 shrink-0 snap-start sm:w-28"
+              >
+                <div
+                  className={`book-cover relative aspect-[2/3] overflow-hidden rounded-lg bg-ink-700 transition-all duration-300 ${
                     isCurrent
-                      ? 'bg-primary text-white'
-                      : 'bg-black text-white/80'
+                      ? 'outline outline-2 outline-offset-2 outline-primary'
+                      : 'opacity-80 group-hover:opacity-100 group-hover:-translate-y-1'
                   }`}
                 >
-                  #{fmtSequence(sb.sequence)}
-                </span>
-              </div>
-              <p
-                className={`mt-2 text-xs leading-snug line-clamp-2 ${
-                  isCurrent
-                    ? 'font-semibold text-white'
-                    : 'text-white/60 group-hover:text-white'
-                }`}
-              >
-                {sb.title}
-              </p>
-              {isCurrent && (
-                <p className="mt-0.5 text-[9px] font-semibold tracking-widest text-primary-400">
-                  This book
+                  <div className="absolute inset-0 grid place-items-center p-2 text-center text-[10px] leading-tight text-white/40">
+                    {sb.title}
+                  </div>
+                  <img
+                    src={getBookCoverUrl(sb.book_id, sb.cover_path)}
+                    alt=""
+                    loading="lazy"
+                    className="relative h-full w-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                    }}
+                  />
+                  <span
+                    className={`absolute left-0 top-0 px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
+                      isCurrent
+                        ? 'bg-primary text-white'
+                        : 'bg-black text-white/80'
+                    }`}
+                  >
+                    #{fmtSequence(sb.sequence)}
+                  </span>
+                </div>
+                <p
+                  className={`mt-2 text-xs leading-snug line-clamp-2 ${
+                    isCurrent
+                      ? 'font-semibold text-white'
+                      : 'text-white/60 group-hover:text-white'
+                  }`}
+                >
+                  {sb.title}
                 </p>
-              )}
-            </Link>
+                {isCurrent && (
+                  <p className="mt-0.5 text-[9px] font-semibold tracking-widest text-primary-400">
+                    This book
+                  </p>
+                )}
+              </Link>
+            </Fragment>
           )
         })}
       </div>
