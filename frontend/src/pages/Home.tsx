@@ -30,7 +30,10 @@ import type {
 import { getBookCoverUrl } from '../utils/bookCover'
 import { GOAL_STATUS } from '../types/goals'
 import type { GoalProgress } from '../types/goals'
+import TimeToRead from '../components/TimeToRead'
+import type { TimeLeft } from '../types/timeLeft'
 import { parseUtc } from '../utils/time'
+import { finishBy, fmtLeft } from '../utils/timeLeft'
 import { useQuickSearch } from '../components/search/QuickSearch'
 import { ComicCard, OrderCard } from '../components/comics/ComicCovers'
 import type { Comic, ComicLibrary, ComicOrder } from '../types/comics'
@@ -233,7 +236,14 @@ function SectionTitle({
 // Hero — the book in progress
 // ---------------------------------------------------------------------------
 
-function HeroBook({ book }: { book: Book & { reading_progress?: number } }) {
+function HeroBook({
+  book,
+  left,
+}: {
+  book: Book & { reading_progress?: number }
+  /** "3h 30m left, done by Friday" */
+  left?: string
+}) {
   const progress = Math.round(book.reading_progress ?? 0)
   const cover = getBookCoverUrl(book.id, book.cover_path)
   const canRead =
@@ -296,6 +306,14 @@ function HeroBook({ book }: { book: Book & { reading_progress?: number } }) {
               style={{ width: `${progress}%` }}
             />
           </div>
+          {left && (
+            <p
+              className="mt-2 text-xs font-medium text-white/60 sm:text-sm"
+              data-testid="hero-time-left"
+            >
+              {left}
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -434,8 +452,10 @@ function GoalStat({
 
 function CurrentlyReadingCard({
   book,
+  secondsLeft,
 }: {
   book: Book & { reading_progress?: number }
+  secondsLeft?: number
 }) {
   const progress = book.reading_progress ?? 0
   return (
@@ -468,6 +488,11 @@ function CurrentlyReadingCard({
           {book.author && (
             <p className="mt-0.5 truncate text-xs text-white/45">
               {book.author}
+            </p>
+          )}
+          {secondsLeft != null && (
+            <p className="mt-0.5 text-xs text-white/60">
+              {fmtLeft(secondsLeft)} left
             </p>
           )}
         </div>
@@ -686,6 +711,15 @@ export default function Home() {
     '/api/stats/recent-sessions?limit=10'
   )
 
+  const { data: timeLeft } = useApi<TimeLeft>('/api/stats/time-left')
+  const secondsLeft = useMemo(
+    () =>
+      new Map(
+        (timeLeft?.reading ?? []).map((b) => [b.book_id, b.seconds_left])
+      ),
+    [timeLeft]
+  )
+
   const { data: comicLibrary } = useApi<ComicLibrary>('/api/comics')
   const { data: comicOrders } = useApi<ComicOrder[]>('/api/comic-orders')
 
@@ -832,6 +866,13 @@ export default function Home() {
   const iconButton =
     'grid size-8 place-items-center border border-white/20 text-white/70 transition-colors hover:border-primary hover:bg-primary hover:text-white disabled:opacity-50'
   const heroBook = currentlyReading[0] ?? readingBooks[0]
+  const heroSeconds = heroBook && secondsLeft.get(String(heroBook.id))
+  const heroDone =
+    heroSeconds &&
+    finishBy(heroSeconds, timeLeft?.daily_seconds ?? 0, new Date())
+  const heroLeft = heroSeconds
+    ? `${fmtLeft(heroSeconds)} left${heroDone ? `, done ${heroDone} at your pace` : ''}`
+    : undefined
   let section = 0
   const next = () => ++section
 
@@ -872,7 +913,11 @@ export default function Home() {
       <div className="stagger grid grid-cols-12 gap-x-6 gap-y-12 lg:gap-x-8 lg:gap-y-16">
         {/* Hero */}
         <section className="col-span-12 xl:col-span-8">
-          {heroBook ? <HeroBook book={heroBook} /> : <EmptyHero />}
+          {heroBook ? (
+            <HeroBook book={heroBook} left={heroLeft} />
+          ) : (
+            <EmptyHero />
+          )}
         </section>
 
         {/* Stats */}
@@ -952,7 +997,10 @@ export default function Home() {
               <ScrollRow>
                 {currentlyReading.map((book) => (
                   <div key={book.id} className={ROW_ITEM_CLASS}>
-                    <CurrentlyReadingCard book={book} />
+                    <CurrentlyReadingCard
+                      book={book}
+                      secondsLeft={secondsLeft.get(String(book.id))}
+                    />
                   </div>
                 ))}
               </ScrollRow>
@@ -981,7 +1029,10 @@ export default function Home() {
                     <ScrollRow>
                       {pausedBooks.map((book) => (
                         <div key={book.id} className={ROW_ITEM_CLASS}>
-                          <CurrentlyReadingCard book={book} />
+                          <CurrentlyReadingCard
+                            book={book}
+                            secondsLeft={secondsLeft.get(String(book.id))}
+                          />
                         </div>
                       ))}
                     </ScrollRow>
@@ -989,6 +1040,14 @@ export default function Home() {
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {/* What a sitting of a given length is enough for */}
+        {timeLeft && (timeLeft.reading?.length ?? 0) > 0 && (
+          <section className="col-span-12" data-testid="time-to-read">
+            <SectionTitle index={next()}>Time to Read</SectionTitle>
+            <TimeToRead data={timeLeft} />
           </section>
         )}
 
