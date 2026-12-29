@@ -209,6 +209,7 @@ func (s *Server) routes() []route {
 		{"GET /api/stats/by-tag", s.byGroupHandler("tag")},
 		{"GET /api/stats/recent-sessions", s.recentSessionsHandler},
 		{"GET /api/stats/calendar", s.calendarHandler},
+		{"GET /api/stats/timeline", s.timelineHandler},
 		{"GET /api/stats/by-book/{book_id}", s.bookStatsHandler},
 		{"GET /api/stats/years", s.yearsHandler},
 		{"GET /api/stats/year/{year}", s.yearReviewHandler},

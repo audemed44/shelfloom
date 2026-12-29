@@ -32,11 +32,12 @@ import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import EditBookModal from '../components/book-detail/EditBookModal'
 import DeleteBookModal from '../components/book-detail/DeleteBookModal'
-import LogSessionModal from '../components/book-detail/LogSessionModal'
+import SessionModal from '../components/stats/SessionModal'
 import VerdictModal from '../components/book-detail/VerdictModal'
 import type { BookDetail, Shelf, ReadingSession, Highlight } from '../types'
 import type { SeriesBook } from '../types/api'
 import { gapLabel, seriesGaps } from '../utils/seriesGaps'
+import { parseUtc } from '../utils/time'
 import { getBookCoverUrl } from '../utils/bookCover'
 import StarRating from '../components/shared/StarRating'
 import { CoverImage } from '../components/shared/CoverFallback'
@@ -83,7 +84,11 @@ function SessionRow({ session }: { session: SessionDisplay }) {
       <div className="flex items-center gap-3">
         <Clock size={13} className="text-white/30 shrink-0" />
         <span className="text-xs text-white/60 normal-case">
-          {fmtDate(session.start_time ?? session.started_at)}
+          {fmtDate(
+            session.start_time
+              ? parseUtc(session.start_time).toISOString()
+              : session.started_at
+          )}
         </span>
         {session.device && (
           <span className="text-[10px] text-white/30 normal-case">
@@ -529,7 +534,9 @@ export default function BookDetailPage() {
     const totals = new Array(7).fill(0)
     const now = new Date()
     ;(sessionsData?.items ?? []).forEach((s) => {
-      const dateStr = s.start_time ?? s.started_at
+      const dateStr = s.start_time
+        ? parseUtc(s.start_time).toISOString()
+        : s.started_at
       if (!dateStr) return
       const d = new Date(dateStr)
       const diffDays = Math.floor(
@@ -1141,6 +1148,13 @@ export default function BookDetailPage() {
                     <SessionRow key={s.id} session={s} />
                   ))}
                 </div>
+                <Link
+                  to={`/stats/timeline?q=${encodeURIComponent(book.title)}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-primary-400 hover:text-white"
+                  data-testid="sessions-timeline"
+                >
+                  View and edit in Timeline <ArrowRight size={13} />
+                </Link>
               </section>
             )}
           </div>
@@ -1443,8 +1457,8 @@ export default function BookDetailPage() {
             />
           )}
           {showLogSession && book && (
-            <LogSessionModal
-              bookId={String(book.id)}
+            <SessionModal
+              book={{ id: String(book.id), title: book.title }}
               onClose={() => setShowLogSession(false)}
               onSaved={() => {
                 setShowLogSession(false)

@@ -30,6 +30,7 @@ import type {
 import { getBookCoverUrl } from '../utils/bookCover'
 import { GOAL_STATUS } from '../types/goals'
 import type { GoalProgress } from '../types/goals'
+import { parseUtc } from '../utils/time'
 import { useQuickSearch } from '../components/search/QuickSearch'
 import { ComicCard, OrderCard } from '../components/comics/ComicCovers'
 import type { Comic, ComicLibrary, ComicOrder } from '../types/comics'
@@ -81,7 +82,7 @@ function fmtDuration(seconds: number): string {
 }
 
 function timeAgo(isoDate: string): string {
-  const seconds = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000)
+  const seconds = Math.floor((Date.now() - parseUtc(isoDate).getTime()) / 1000)
   if (seconds < 60) return 'just now'
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ago`
@@ -1145,7 +1146,20 @@ export default function Home() {
         {/* Recent activity */}
         {activitySessions.length > 0 && (
           <section className="col-span-12 2xl:col-span-5">
-            <SectionTitle index={next()}>Recent Activity</SectionTitle>
+            <SectionTitle
+              index={next()}
+              action={
+                <Link
+                  to="/stats/timeline"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-primary-400 hover:text-white"
+                  data-testid="open-timeline"
+                >
+                  Timeline <ArrowRight size={13} />
+                </Link>
+              }
+            >
+              Recent Activity
+            </SectionTitle>
             <ActivityFeed sessions={activitySessions} />
           </section>
         )}

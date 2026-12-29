@@ -222,6 +222,20 @@ Place `.sdr` folders alongside their book files in your books directory. Shelflo
 
 If you have a KOReader `statistics.sqlite3` file, mount it into the container and provide the path when triggering a scan via the API.
 
+## Reading stats
+
+Stats has four tabs: an overview, a timeline, trends, and time per author and tag.
+
+![Timeline of reading sessions, with a calendar](docs/screenshots/timeline-desktop.png)
+
+The timeline lists every day's reading, newest first; the calendar and the year
+beside it jump to a day. Open an entry to correct its sessions (time, pages,
+start, or the book it belongs to) or delete one. Corrections and deletions stay
+when KOReader sends the same sessions again.
+
+Home estimates the time left in each book from your own pace, and *Time to
+Read* suggests what fits in the time you have.
+
 ## Logs
 
 Shelfloom writes one JSON object per line on stderr, for
