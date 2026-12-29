@@ -571,7 +571,7 @@ func (s *Server) recentSessionsHandler(w http.ResponseWriter, r *http.Request) e
 		"WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.duration >= 60 "+
 		"UNION ALL SELECT NULL, comics.id, comics.title, comic_series.name, comic_sessions.duration, comic_sessions.pages_read, comic_sessions.start_time "+
 		"FROM comic_sessions JOIN comics ON comic_sessions.comic_id = comics.id JOIN comic_series ON comic_series.id = comics.series_id "+
-		"WHERE comic_sessions.duration >= 60"+
+		"WHERE comic_sessions.deleted = 0 AND comic_sessions.duration >= 60"+
 		") ORDER BY start_time DESC LIMIT ?", limit)
 	if err != nil {
 		return err
@@ -621,7 +621,7 @@ func (s *Server) calendarHandler(w http.ResponseWriter, r *http.Request) error {
 		"WHERE reading_sessions.dismissed = 0 AND reading_sessions.start_time IS NOT NULL AND reading_sessions.start_time >= ? AND reading_sessions.start_time <= ? AND reading_sessions.duration > 0 "+
 		"GROUP BY day, books.id "+
 		"UNION ALL SELECT date(comic_sessions.start_time, 'localtime'), 'comic-' || comics.id, comics.title, sum(comic_sessions.duration), comics.series_id FROM comic_sessions JOIN comics ON comic_sessions.comic_id = comics.id "+
-		"WHERE comic_sessions.start_time >= ? AND comic_sessions.start_time <= ? AND comic_sessions.duration > 0 GROUP BY 1, comics.id"+
+		"WHERE comic_sessions.start_time >= ? AND comic_sessions.start_time <= ? AND comic_sessions.deleted = 0 AND comic_sessions.duration > 0 GROUP BY 1, comics.id"+
 		") ORDER BY day, total_duration DESC", start, end, start, end)
 	if err != nil {
 		return err

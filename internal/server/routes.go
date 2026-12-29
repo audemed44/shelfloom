@@ -216,6 +216,14 @@ func (s *Server) routes() []route {
 		{"PUT /api/stats/goal/{year}", s.putGoalHandler},
 		{"DELETE /api/stats/goal/{year}", s.deleteGoalHandler},
 
+		// corrections to sessions
+		{"PATCH /api/sessions/{session_id}", s.editSessionHandler},
+		{"DELETE /api/sessions/{session_id}", s.setSessionDeleted(false, true)},
+		{"POST /api/sessions/{session_id}/restore", s.setSessionDeleted(false, false)},
+		{"PATCH /api/comic-sessions/{session_id}", s.editComicSessionHandler},
+		{"DELETE /api/comic-sessions/{session_id}", s.setSessionDeleted(true, true)},
+		{"POST /api/comic-sessions/{session_id}/restore", s.setSessionDeleted(true, false)},
+
 		// data management
 		{"GET /api/data-mgmt/duplicate-sessions", s.duplicateSessionsHandler},
 		{"PATCH /api/data-mgmt/sessions/{session_id}/dismissed", s.setSessionDismissedHandler},

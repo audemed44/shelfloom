@@ -12,7 +12,7 @@ import (
 // existing columns and filters apply. Comic pages count as 0 here, so pages
 // read and pages per hour stay about books.
 const readingActivity = "(SELECT id, start_time, duration, pages_read, dismissed FROM reading_sessions " +
-	"UNION ALL SELECT -id, start_time, duration, 0, 0 FROM comic_sessions) AS reading_sessions"
+	"UNION ALL SELECT -id, start_time, duration, 0, 0 FROM comic_sessions WHERE deleted = 0) AS reading_sessions"
 
 // comicSessionHandler records time read in a comic, like a book's web
 // session: the reader sends the same sitting again as it grows.
@@ -55,7 +55,7 @@ func (s *Server) comicSessionHandler(w http.ResponseWriter, r *http.Request) err
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE comic_sessions SET duration = ?, pages_read = ? WHERE id = ?", *duration, n, id)
+		_, err = tx.ExecContext(ctx, "UPDATE comic_sessions SET duration = ?, pages_read = ? WHERE id = ? AND edited_at IS NULL", *duration, n, id)
 		return err
 	})
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *Server) comicStatsHandler(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	ctx := r.Context()
-	where, args := "1 = 1", []any{}
+	where, args := "deleted = 0", []any{}
 	if from.Valid {
 		where += " AND start_time >= ?"
 		args = append(args, from)

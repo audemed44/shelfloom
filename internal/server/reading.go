@@ -383,7 +383,7 @@ func (s *Server) putWebSessionHandler(w http.ResponseWriter, r *http.Request) er
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE reading_sessions SET duration = ?, pages_read = ? WHERE id = ?", *duration, pages, sid)
+		_, err = tx.ExecContext(ctx, "UPDATE reading_sessions SET duration = ?, pages_read = ? WHERE id = ? AND edited_at IS NULL", *duration, pages, sid)
 		return err
 	})
 	if err != nil {
