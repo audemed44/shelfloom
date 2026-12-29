@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { Fragment, useState, useEffect, useCallback } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import {
   ChevronRight,
@@ -22,6 +22,7 @@ import type {
 } from '../types/api'
 import { getBookCoverUrl } from '../utils/bookCover'
 import { plural } from '../utils/plural'
+import { gapCount, gapLabel, seriesGaps } from '../utils/seriesGaps'
 
 interface SeriesDetailData {
   id: number
@@ -239,6 +240,9 @@ export default function SeriesDetail() {
   const displayBooks = localBooks ?? []
   const activeOrder = (readingOrders ?? []).find((o) => o.id === activeOrderId)
 
+  const gaps = seriesGaps(displayBooks.map((b) => b.sequence))
+  const missing = gapCount(gaps)
+
   // Format sequence for display
   const formatPosition = (seq: number | null): string => {
     if (seq == null) return '—'
@@ -346,6 +350,12 @@ export default function SeriesDetail() {
               <span className="text-xl font-bold normal-case">
                 {displayBooks.length}{' '}
                 {displayBooks.length === 1 ? 'Book' : 'Books'}
+                {missing > 0 && (
+                  <span className="text-sm font-semibold text-white/50">
+                    {' '}
+                    · {missing} missing
+                  </span>
+                )}
               </span>
             </div>
             <div className="h-8 w-px bg-white/10" />
@@ -499,91 +509,101 @@ export default function SeriesDetail() {
                   No books in this series yet.
                 </p>
               ) : (
-                displayBooks.map((b) => {
+                displayBooks.map((b, i) => {
                   const novellaStyle = isNovella(b)
+                  const gap = gaps.get(i)
                   return (
-                    <div
-                      key={b.book_id}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, b.book_id)}
-                      onDragOver={(e) => {
-                        e.preventDefault()
-                        setDragOver(b.book_id)
-                      }}
-                      onDragLeave={() => setDragOver(null)}
-                      onDrop={(e) => handleDrop(e, b.book_id)}
-                      className={`border border-white/10 p-3 sm:p-4 rounded-xl flex items-center gap-3 sm:gap-4 group transition-all shadow-sm ${
-                        novellaStyle
-                          ? 'border-l-4 border-l-white/30 opacity-90'
-                          : ''
-                      } ${
-                        dragOver === b.book_id
-                          ? 'bg-primary/10 border-primary/50'
-                          : 'hover:border-white/20'
-                      }`}
-                    >
-                      {/* Drag handle */}
-                      <div className="cursor-grab active:cursor-grabbing text-white/20 group-hover:text-primary transition-colors">
-                        <GripVertical size={20} />
-                      </div>
+                    <Fragment key={b.book_id}>
+                      {gap && (
+                        <div
+                          className="border-2 border-dashed border-white/20 px-4 py-3 text-sm font-semibold text-white/55 normal-case"
+                          data-testid="series-gap"
+                        >
+                          {gapLabel(gap)} missing
+                        </div>
+                      )}
+                      <div
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, b.book_id)}
+                        onDragOver={(e) => {
+                          e.preventDefault()
+                          setDragOver(b.book_id)
+                        }}
+                        onDragLeave={() => setDragOver(null)}
+                        onDrop={(e) => handleDrop(e, b.book_id)}
+                        className={`border border-white/10 p-3 sm:p-4 rounded-xl flex items-center gap-3 sm:gap-4 group transition-all shadow-sm ${
+                          novellaStyle
+                            ? 'border-l-4 border-l-white/30 opacity-90'
+                            : ''
+                        } ${
+                          dragOver === b.book_id
+                            ? 'bg-primary/10 border-primary/50'
+                            : 'hover:border-white/20'
+                        }`}
+                      >
+                        {/* Drag handle */}
+                        <div className="cursor-grab active:cursor-grabbing text-white/20 group-hover:text-primary transition-colors">
+                          <GripVertical size={20} />
+                        </div>
 
-                      {/* Cover thumbnail */}
-                      <div className="w-12 h-16 bg-white/5 rounded overflow-hidden flex-shrink-0 border border-white/10">
-                        <img
-                          src={getBookCoverUrl(b.book_id, b.cover_path)}
-                          alt={b.title}
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            const t = e.target as HTMLImageElement
-                            t.style.display = 'none'
-                          }}
-                        />
-                      </div>
+                        {/* Cover thumbnail */}
+                        <div className="w-12 h-16 bg-white/5 rounded overflow-hidden flex-shrink-0 border border-white/10">
+                          <img
+                            src={getBookCoverUrl(b.book_id, b.cover_path)}
+                            alt={b.title}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const t = e.target as HTMLImageElement
+                              t.style.display = 'none'
+                            }}
+                          />
+                        </div>
 
-                      {/* Book info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span
-                            className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
-                              novellaStyle
-                                ? 'bg-white/10 text-white/50'
-                                : 'bg-primary/10 text-primary'
-                            }`}
-                          >
-                            {b.format ?? 'Book'}
-                          </span>
+                        {/* Book info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span
+                              className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
+                                novellaStyle
+                                  ? 'bg-white/10 text-white/50'
+                                  : 'bg-primary/10 text-primary'
+                              }`}
+                            >
+                              {b.format ?? 'Book'}
+                            </span>
+                            <Link
+                              to={`/books/${b.book_id}`}
+                              className="text-sm font-bold text-white/90 normal-case hover:text-white transition-colors line-clamp-2 break-words"
+                            >
+                              {b.title}
+                            </Link>
+                          </div>
+                          {b.author && (
+                            <p className="text-xs text-white/40 mt-1 normal-case">
+                              {b.author}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Position */}
+                        <div className="flex items-center gap-3 sm:gap-6 sm:pr-2">
+                          <div className="text-right">
+                            <span className="hidden sm:block text-[10px] uppercase text-white/40 font-bold">
+                              Position
+                            </span>
+                            <span className="text-sm font-mono font-bold">
+                              {formatPosition(b.sequence)}
+                            </span>
+                          </div>
                           <Link
                             to={`/books/${b.book_id}`}
-                            className="text-sm font-bold text-white/90 normal-case hover:text-white transition-colors line-clamp-2 break-words"
+                            className="text-white/30 hover:text-white transition-colors"
                           >
-                            {b.title}
+                            <MoreVertical size={16} />
                           </Link>
                         </div>
-                        {b.author && (
-                          <p className="text-xs text-white/40 mt-1 normal-case">
-                            {b.author}
-                          </p>
-                        )}
                       </div>
-
-                      {/* Position */}
-                      <div className="flex items-center gap-3 sm:gap-6 sm:pr-2">
-                        <div className="text-right">
-                          <span className="hidden sm:block text-[10px] uppercase text-white/40 font-bold">
-                            Position
-                          </span>
-                          <span className="text-sm font-mono font-bold">
-                            {formatPosition(b.sequence)}
-                          </span>
-                        </div>
-                        <Link
-                          to={`/books/${b.book_id}`}
-                          className="text-white/30 hover:text-white transition-colors"
-                        >
-                          <MoreVertical size={16} />
-                        </Link>
-                      </div>
-                    </div>
+                    </Fragment>
                   )
                 })
               )}
