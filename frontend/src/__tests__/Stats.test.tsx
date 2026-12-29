@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
 import Stats from '../pages/Stats'
 import { TestMemoryRouter } from '../test-utils/router'
 
@@ -74,17 +75,6 @@ const MOCK_COMPLETED = [
   },
 ]
 
-// The calendar opens on the current month.
-const NOW = new Date()
-const MONTH_PREFIX = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}`
-const MOCK_CALENDAR = Array.from({ length: 28 }, (_, i) => ({
-  date: `${MONTH_PREFIX}-${String(i + 1).padStart(2, '0')}`,
-  books:
-    i === 9
-      ? [{ book_id: 'b1', title: 'The Way of Kings', duration: 5400 }]
-      : [],
-}))
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -100,7 +90,6 @@ function mockFetch(url: string): Promise<Response> {
   else if (url.includes('/api/stats/by-author')) data = MOCK_BY_AUTHOR
   else if (url.includes('/api/stats/by-tag')) data = MOCK_BY_TAG
   else if (url.includes('/api/stats/books-completed')) data = MOCK_COMPLETED
-  else if (url.includes('/api/stats/calendar')) data = MOCK_CALENDAR
   return Promise.resolve({
     ok: true,
     status: 200,
@@ -108,12 +97,18 @@ function mockFetch(url: string): Promise<Response> {
   } as Response)
 }
 
-async function renderStats() {
+function renderAt(path: string) {
   render(
-    <TestMemoryRouter>
-      <Stats />
+    <TestMemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/stats/:tab?" element={<Stats />} />
+      </Routes>
     </TestMemoryRouter>
   )
+}
+
+async function renderStats() {
+  renderAt('/stats')
 
   await waitFor(() =>
     expect(screen.getAllByTestId('metric-card').length).toBeGreaterThanOrEqual(
@@ -144,10 +139,9 @@ describe('Stats', () => {
     await renderStats()
     expect(screen.getByTestId('stats-heading')).toBeInTheDocument()
     expect(screen.getByTestId('tab-overview')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-reading-time')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-calendar')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-books-authors')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-streaks')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-timeline')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-trends')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-books')).toBeInTheDocument()
   })
 
   it('shows metric cards when overview data loads', async () => {
@@ -259,23 +253,17 @@ describe('Stats', () => {
     })
   })
 
-  it('switching to calendar tab shows the calendar grid', async () => {
-    const user = userEvent.setup()
-    await renderStats()
-
-    await user.click(screen.getByTestId('tab-calendar'))
-
-    // Calendar tab should render the grid
-    await waitFor(() =>
-      expect(screen.getByTestId('calendar-grid')).toBeInTheDocument()
-    )
+  it('leaves the date range off the timeline', async () => {
+    renderAt('/stats/timeline')
+    expect(await screen.findByTestId('timeline-search')).toBeInTheDocument()
+    expect(screen.queryByTestId('preset-30d')).not.toBeInTheDocument()
   })
 
-  it('switching to books-authors tab shows author bars', async () => {
+  it('switching to the books tab shows author bars', async () => {
     const user = userEvent.setup()
     await renderStats()
 
-    await user.click(screen.getByTestId('tab-books-authors'))
+    await user.click(screen.getByTestId('tab-books'))
 
     await waitFor(() => {
       expect(
@@ -286,24 +274,30 @@ describe('Stats', () => {
   })
 
   it('asks for every stat over the selected range', async () => {
+    const asked = (path: string) =>
+      fetchSpy.mock.calls.some(
+        (c) => String(c[0]).includes(path) && String(c[0]).includes('from=')
+      )
+    const user = userEvent.setup()
     await renderStats()
     await waitFor(() => {
-      const urls = fetchSpy.mock.calls.map((c) => String(c[0]))
-      for (const path of [
-        '/api/stats/overview',
-        '/api/stats/distribution',
-        '/api/stats/by-author',
-        '/api/stats/by-tag',
-        '/api/stats/books-completed',
-      ])
-        expect(urls.some((u) => u.includes(path) && u.includes('from='))).toBe(
-          true
-        )
+      expect(asked('/api/stats/overview')).toBe(true)
+      expect(asked('/api/stats/books-completed')).toBe(true)
+    })
+    await user.click(screen.getByTestId('tab-trends'))
+    await waitFor(() => {
+      expect(asked('/api/stats/distribution')).toBe(true)
+      expect(asked('/api/stats/pages')).toBe(true)
+    })
+    await user.click(screen.getByTestId('tab-books'))
+    await waitFor(() => {
+      expect(asked('/api/stats/by-author')).toBe(true)
+      expect(asked('/api/stats/by-tag')).toBe(true)
     })
   })
 
   it('puts y-axis ticks on round values', async () => {
-    await renderStats()
+    renderAt('/stats/trends')
     const chart = await screen.findByTestId('time-of-day')
     // 30 minutes at most per hour → ticks 0, 10m, 20m, 30m
     expect(chart).toHaveTextContent('10m')
@@ -311,19 +305,27 @@ describe('Stats', () => {
     expect(chart).toHaveTextContent('Most: 20:00–21:00')
   })
 
-  it('lists the books of a tapped calendar day', async () => {
-    const user = userEvent.setup()
-    await renderStats()
-    await user.click(screen.getByTestId('tab-calendar'))
-    const day = await screen.findByRole('button', {
-      name: / 10: 1 book$/,
-    })
-    await user.click(day)
-    const details = screen.getByTestId('calendar-day')
-    expect(details).toHaveTextContent(
-      NOW.toLocaleDateString('en-US', { month: 'long' }) + ' 10'
+  it('goes back to earlier years, not past the first', async () => {
+    const thisYear = new Date().getFullYear()
+    fetchSpy.mockImplementation((url: string) =>
+      String(url).includes('granularity=month')
+        ? Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve([{ date: `${thisYear - 1}-05`, value: 7200 }]),
+          } as Response)
+        : mockFetch(String(url))
     )
-    expect(details).toHaveTextContent('The Way of Kings')
-    expect(details).toHaveTextContent('1h 30m')
+    const user = userEvent.setup()
+    renderAt('/stats/trends')
+    const block = await screen.findByTestId('year-by-month')
+    expect(block).toHaveTextContent(`${thisYear} by Month`)
+    const prev = screen.getByRole('button', { name: 'Previous year' })
+    await waitFor(() => expect(prev).toBeEnabled())
+    await user.click(prev)
+    expect(block).toHaveTextContent(`${thisYear - 1} by Month`)
+    expect(block).toHaveTextContent('Q22h')
+    expect(prev).toBeDisabled()
   })
 })
